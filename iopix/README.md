@@ -18,7 +18,7 @@ Native companions to [iopix](https://github.com/avandeputte/iosuite/tree/main/io
   - takes files and folders dropped on it (or chosen with the button),
   - lets you choose the folder in iopix: by date taken in one of iopix's layouts (2026/202610 by default), a
     pattern of your own such as `Phone/{yyyy}-{mm}`, or one fixed folder such as `Upload`; missing folders are
-    created by iopix (patterns and fixed folders need an iopix release that supports them),
+    created by iopix,
   - keeps a queue on disk, so nothing is lost when the Mac sleeps, goes offline or restarts.
   - **Send to iopix** in the Share menu (Finder, Photos, Preview, Safari) and Finder's right-click Services / Quick Actions,
   - **watched folders** and **memory cards / cameras** (a drive with a DCIM folder): new photos are listed to review or import,
@@ -69,14 +69,11 @@ The Xcode project is generated from `project.yml` and not kept in git.
 
 The iPhone and iPad app is native: Explore, Photos (filters, search, saved searches, selection with bulk
 actions), People and Faces, Places with a map, Folders, Albums, Tags, Trash, Import, Detected content,
-History, Settings (Account, Display, Editing, Library, AI, Server and Security, as in the web app), Tools for
+History, Settings (Account, Display, Editing, Library and AI, as in the web app), Tools for
 admins (the checks and suggestion pages: Metadata consistency and quality, Duplicate and Damaged files, Date and
 Place suggestions, Jersey numbers, Clothing matches, Wrongly rotated, Place tags), and editing a photo (details, tags,
-location, faces, rotate, crop, adjustments, edit log). It needs iopix 1.78 or later for background sending,
-one-request uploads and the converted copies of videos the phone can't play; older servers still work, with
-the slower paths. Settings and Tools follow the web app of ioPix 1.143 or later (one Settings menu, Settings ›
-Server through the suite's shared endpoints, app passwords under Account); the ages and birthdays from ioContact
-need 1.114 to 1.117.
+location, faces, rotate, crop, adjustments, edit log). Settings and Tools follow the web app (one Settings menu,
+app passwords under Account); the ages and birthdays come from ioContact.
 "Open in iopix" shows the same photo in the web app.
 
 ## How it signs in
@@ -92,14 +89,14 @@ photos.
 
 The server's port for devices answers only everyday calls. The admin and maintenance screens (settings, tools,
 database, users, folders, review queues, …) use the optional **Home address (for admin screens)** in Settings, e.g.
-`http://192.168.1.10:8080/pix`, with the same app password; without it, or away from home, they show "Available at
-home only". See `Shared/Core/HomeServer.swift` for the list. Pictures, videos and originals (`/orig/`, ioSuite 4.2.1 or
-later) come from the address for apps.
+`http://192.168.1.10/pix`, with the same app password; without it, or away from home, they show "Available at
+home only". See `Shared/Core/HomeServer.swift` for the list. Pictures, videos and originals (`/orig/`) come from the
+address for apps.
 
 The address for apps must not sit behind a Cloudflare Access login or service token: the apps send only their app
-password (Cloudflare Access service tokens were removed in 1.4.3).
+password.
 
-An account with two-step sign-in on (ioSuite 3.39 or later, Settings › Account › Sign-in in the web app) is asked for
+An account with two-step sign-in on (Settings › Account in the web app) is asked for
 the code from its code app after the password, on the iPhone, iPad and Apple TV sign-in alike; a recovery code works
 too. Nothing is asked of an account that did not turn it on.
 

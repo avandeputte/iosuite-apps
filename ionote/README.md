@@ -60,7 +60,7 @@ You need Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 the same setup as iopix.
 
 ```sh
-cd ~/Documents/GitHub/iosuite/ionote-apps
+cd iosuite-apps/ionote
 xcodegen generate
 open ionotes.xcodeproj
 ```
@@ -105,8 +105,8 @@ The `ionotesiOS` target has the same bundle id as the Mac app, so both are one a
 
 
 The app is called ioNote. Its bundle id (`net.iothing.ionotes`), app group, Keychain entry, the Xcode project,
-target and product names, and its folders on the device keep the older `ionotes` spelling on purpose: changing them
-would make it a new app in App Store Connect and leave the notes already on a device behind.
+target and product names, and its folders on the device are spelled `ionotes`: changing them would make it a new
+app in App Store Connect.
 
 ## Syncing
 
@@ -129,13 +129,11 @@ would make it a new app in App Store Connect and leave the notes already on a de
   its web app.
 - Changing the server address drops what came from the old server (changes not sent yet are kept and go to the
   new one).
-- Moving from the iCloud version: the old SwiftData store stays in `~/Library/Application Support/ionotes/Notes.store`;
-  its notes were exported to a zip that imports on the server (Import and export in the web app), keeping their ids.
 
 ## Layout
 
 ```
-Shared/            platform-neutral, ready for an iPhone/iPad target
+Shared/            platform-neutral, used by the Mac and the iPhone/iPad app
   Models.swift       Note, Folder and InboxItem
   NotesStore.swift   source of truth for the UI: edits, folders, tags, the Inbox
   Sync.swift         syncing with the server: push, picture uploads, pull, picture downloads
@@ -159,7 +157,7 @@ The search index (FTS5) is kept by triggers on the local notes table, so search 
 Local data lives in `~/Library/Application Support/ionotes/` (`index.sqlite`, `NoteImages/`, `InboxImages/`).
 
 ioNote is not sandboxed: it needs to read the screenshots folder and the clipboard. That suits a
-Developer ID release like iopix's (`tools/release-mac.sh` in iopix-apps works with the scheme name changed).
+Developer ID release like iopix's (`../iopix/tools/release-mac.sh` works with the scheme name changed).
 
 ## License
 
