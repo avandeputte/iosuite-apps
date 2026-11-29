@@ -2,6 +2,8 @@
 
 Native companions to [iopix](https://github.com/avandeputte/iosuite/tree/main/iopix), the self-hosted photo library.
 
+<a href="https://apple.co/3XBqfTQ"><img src="../images/app-store-badge.svg" alt="Download ioPix on the App Store" height="40"></a>
+
 - **iopix for iPhone**: the iopix web app in a native shell, plus
   - **Send to iopix** in the share sheet (Photos, Files, any app that shares photos or videos),
   - a button to pick photos and videos from the camera roll and send them,
