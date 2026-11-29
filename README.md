@@ -14,6 +14,10 @@ Each app is a folder of this repository and builds on its own. The servers they 
 | [`iorecipe/`](iorecipe/) | ioRecipe | iPhone, iPad: the family's recipes, to cook from | [iorecipe](https://github.com/avandeputte/iosuite/tree/main/iorecipe) |
 | [`iomoney/`](iomoney/) | ioMoney | iPhone, iPad: the household's accounts, spending and bills | [iomoney](https://github.com/avandeputte/iosuite/tree/main/iomoney) |
 
+ioPix is on the App Store:
+
+<a href="https://apple.co/3XBqfTQ"><img src="images/app-store-badge.svg" alt="Download ioPix on the App Store" height="40"></a>
+
 ## Build
 
 Every app has a `project.yml` for [XcodeGen](https://github.com/yonaskolb/XcodeGen); its README has the schemes.
