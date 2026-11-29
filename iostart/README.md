@@ -70,15 +70,15 @@ The start page's feed reader (`/api/news…`): the same feeds, and what is read 
   ioStart" (title, start, end, all day, calendar), "What's on today in ioStart" (a spoken summary), "Open
   ‹bookmark› in ioStart". The same four are actions in the Shortcuts app.
 
-Both need the start page with `/dav/ext/today`, `/calendars`, `/tasks` and `/events` (iosuite PR #234). The sign-in
+Both use the start page's `/dav/ext/today`, `/calendars`, `/tasks` and `/events`. The sign-in
 gives the phone an app password with full access (scope ""), which they use.
 
 ## How it talks to the start page
 
-The same way the browser extension does (in the iosuite repo: `app/bookmarkext.py`, `/dav/ext`): the tree in one
+The same way the browser extension does (in the iosuite repo: `iostart/bookmarks/ext.py`, `/dav/ext`): the tree in one
 request, changes as ops in one request, `Authorization: Bearer <app password>`. It calls only GET `/dav/ext`,
 `/dav/ext/rev`, `/dav/ext/tree`, `/dav/ext/icon/{id}`, `/dav/ext/today`, `/dav/ext/calendars` and POST
-`/dav/ext/sync`, `/dav/ext/tasks`, `/dav/ext/events`: what the server's port for devices (8443) serves.
+`/dav/ext/sync`, `/dav/ext/tasks`, `/dav/ext/tasks/{id}/done`, `/dav/ext/events`: what the server's port for devices (8443) serves.
 
 Signing in is the one sign-in of the ioSuite apps (`shared/DeviceSignIn`, see `shared/README.md`): the server's
 address for apps, the name and password (and the two-step code when asked), `POST /api/auth/device`. The app password
