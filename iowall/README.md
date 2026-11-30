@@ -13,7 +13,8 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   wall setting).
 - **Views a swipe away:** the calendar's coming days, today's tasks, money (the week's bills, accounts running
   low), health (steps, rings, sleep), the papers to renew and the weather. A view is there when the person signed in
-  may see its app; Settings chooses which are swiped to; a view left alone for three minutes goes back to the wall.
+  may see its app; Settings chooses which are swiped to (money is off until it is turned on there: a wall is read by
+  whoever walks by); a view left alone for three minutes goes back to the wall.
 - **Touch:** tap an event for its details and who it is for, tick a task done, tap a Home Assistant tile to switch it,
   tap the background for the bar and again for the next photo. The bar adds a task or an event, makes the photo a
   favorite in ioPix, and opens the timers, the alarms and Settings.
