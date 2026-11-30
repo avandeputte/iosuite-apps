@@ -91,10 +91,9 @@ object Prefs {
         get() = p.getInt("snooze", 9)
         set(v) = int("snooze", v)
 
-    /** The views (VIEW_KINDS keys) not swiped to. Money is off until Settings turns it on: a wall is read by whoever
-     *  walks by. */
+    /** The views (VIEW_KINDS keys) not swiped to. */
     var viewsOff: Set<String>
-        get() = p.getStringSet("viewsOff", null) ?: setOf("money")
+        get() = p.getStringSet("viewsOff", emptySet()) ?: emptySet()
         set(v) = p.edit().putStringSet("viewsOff", v).apply()
 
     /** The PIN that guards leaving the wall and giving the tablet back; "" none. */

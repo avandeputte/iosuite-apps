@@ -35,20 +35,15 @@ import net.iothing.iowall.VIEW_KINDS
 import net.iothing.iowall.WallModel
 import net.iothing.iowall.objects
 import net.iothing.iowall.str
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.ZonedDateTime
 
-/* The views beside the wall, a swipe away: the calendar's coming days, today's tasks, money, health, the papers to
- * renew and the weather. Each is one of the start page's TRMNL screens (/api/trmnl/<screen>: the same data, already
+/* The views beside the wall, a swipe away: the calendar's coming days, today's tasks, health, the papers to renew and
+ * the weather (not money: see VIEW_KINDS). Each is one of the start page's TRMNL screens (/api/trmnl/<screen>: the same data, already
  * worded, as the person the tablet is signed in as), drawn over the wall's photo, darkened: as the firmware's
  * ui_views.c, with room to scroll where a small screen had to cut. */
 
 private fun JSONObject.list(k: String): List<JSONObject> = optJSONArray(k).objects()
-private fun JSONObject.strings(k: String): List<String> = optJSONArray(k).let { a: JSONArray? ->
-    if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
-}
-
 @Composable
 fun ViewPage(model: WallModel, key: String, now: ZonedDateTime) {
     val data by model.viewData.collectAsStateWithLifecycle()
@@ -68,7 +63,6 @@ fun ViewPage(model: WallModel, key: String, now: ZonedDateTime) {
                 d == null -> Message(whys[key] ?: "Asking the start page…")
                 key == "calendar" -> CalendarView(d)
                 key == "tasks" -> TasksView(d)
-                key == "money" -> MoneyView(d)
                 key == "health" -> HealthView(d)
                 key == "docs" -> DocsView(d)
                 key == "weather" -> WeatherView(d)
@@ -137,45 +131,6 @@ private fun TasksView(d: JSONObject) {
             }
         }
         More(d.optInt("more"))
-    }
-}
-
-// ------------------------------------------------------------------ money: the week's bills, accounts running low
-
-@Composable
-private fun MoneyView(d: JSONObject) {
-    val bills = d.list("bills")
-    val low = d.strings("low")
-    val behind = d.strings("behind")
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(64))) {
-        Column(Modifier.weight(if (low.isEmpty() && behind.isEmpty()) 1f else 1.4f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(p(6))) {
-            Head("BILLS THIS WEEK")
-            if (bills.isEmpty()) Line("No bills this week", 28, DIM)
-            bills.forEach { x ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(16))) {
-                    Line(x.str("day"), 24, DIM, Modifier.width(p(130)))
-                    Line(x.str("name"), 28, modifier = Modifier.weight(1f))
-                    Line(x.str("amount"), 28, weight = FontWeight.Bold)
-                }
-            }
-            More(d.optInt("more"))
-            if (bills.isNotEmpty() && d.str("total").isNotEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(vertical = p(6)).height(p(2)).background(Color(0x40FFFFFF)))
-                Row {
-                    Line("In all", 28, DIM, Modifier.weight(1f))
-                    Line(d.str("total"), 28, weight = FontWeight.Bold)
-                }
-            }
-        }
-        if (low.isNotEmpty() || behind.isNotEmpty()) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(p(6))) {
-                if (low.isNotEmpty()) Head("RUNNING LOW")
-                low.forEach { Text(it, color = SUNNY, fontSize = f(26)) }
-                if (behind.isNotEmpty()) Head("NOT UP TO DATE", Modifier.padding(top = if (low.isNotEmpty()) p(18) else p(0)))
-                behind.forEach { Text(it, color = TEXT, fontSize = f(26)) }
-            }
-        }
     }
 }
 

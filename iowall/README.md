@@ -11,10 +11,10 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   their places ("6:00 PM Dinner @ Nan Xiang Dumpling") and the week's (a tap on Week), birthdays, today's tasks, Home
   Assistant tiles, and ioPix photos behind it all, one fading into the next (or a sky, or black: the start page's
   wall setting).
-- **Views a swipe away:** the calendar's coming days, today's tasks, money (the week's bills, accounts running
-  low), health (steps, rings, sleep), the papers to renew and the weather. A view is there when the person signed in
-  may see its app; Settings chooses which are swiped to (money is off until it is turned on there: a wall is read by
-  whoever walks by); a view left alone for three minutes goes back to the wall.
+- **Views a swipe away:** the calendar's coming days, today's tasks, health (steps, rings, sleep), the papers to
+  renew and the weather. A view is there when the person signed in may see its app; Settings chooses which are swiped
+  to; a view left alone for three minutes goes back to the wall. Money is never on the wall: it is read by whoever
+  walks by.
 - **Touch:** tap an event for its details and who it is for, tick a task done, tap a Home Assistant tile to switch it,
   tap the background for the bar and again for the next photo. The bar adds a task or an event, makes the photo a
   favorite in ioPix, and opens the timers, the alarms and Settings.
