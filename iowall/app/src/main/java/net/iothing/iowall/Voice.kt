@@ -50,7 +50,7 @@ object Voice {
     private const val THRESHOLD = 0.5f
     private const val MAX_QUESTION_MS = 12_000
     private const val QUIET_AFTER_MS = 900    // this long quiet after words: the question is over
-    private const val NOTHING_MS = 4_000      // no words at all for this long: nothing was asked
+    private const val NOTHING_MS = 6_000      // nothing stood out for this long: what there is, is sent
     private const val MODELS = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
     private val FILES = listOf("melspectrogram.tflite", "embedding_model.tflite", "hey_jarvis_v0.1.tflite")
 
@@ -62,7 +62,10 @@ object Voice {
     @Volatile private var run = false
     @Volatile private var askAsked = false
     @Volatile private var note = ""
-    @Volatile private var floor = 300f        // the room's own level while nobody speaks (RMS of 16-bit samples)
+    private val recent = FloatArray(25)       // the level of the last two seconds' pieces (RMS of 16-bit samples)
+    private var recentAt = 0
+    /** The room's own level: the quietest piece of the last two seconds (a voice has gaps; the room's hum has none). */
+    private fun room(): Float = recent.filter { it > 0f }.minOrNull() ?: 0f
 
     fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -225,8 +228,10 @@ object Voice {
                         detector = models()?.let { runCatching { Detector(it) }.onFailure { e -> note = "The wake word did not load: ${e.message}" }.getOrNull() }
                     }
                     val level = rms(buf, CHUNK)
-                    floor = (floor * 0.98f + level * 0.02f).coerceIn(80f, 3000f)
-                    woke = (detector?.feed(buf) ?: 0f) >= THRESHOLD
+                    recent[recentAt++ % recent.size] = level
+                    val score = detector?.feed(buf) ?: 0f
+                    woke = score >= THRESHOLD
+                    if (woke) Log.i(TAG, "voice: woke, score $score, room ${room().toInt()}, this piece ${level.toInt()}")
                 }
                 if (woke || askAsked) {
                     askAsked = false
@@ -259,7 +264,8 @@ object Voice {
             beep()
             // what the beep left in the microphone is thrown away
             repeat(3) { rec.read(buf, 0, CHUNK) }
-            val pcm = question(rec, buf)
+            // a follow-up nobody answers ends quietly; a first question is always sent
+            val pcm = question(rec, buf, mustStandOut = conversation.isNotEmpty())
             if (pcm == null) {
                 _state.value = if (conversation.isEmpty()) VoiceState.Problem("I did not hear anything") else VoiceState.Idle
                 return
@@ -309,33 +315,44 @@ object Voice {
         return minutes to m.groupValues[3].trim().replaceFirstChar { it.uppercase() }
     }
 
-    /** Records until the room is quiet again after words; null when there were no words. */
-    private fun question(rec: AudioRecord, buf: ShortArray): ByteArray? {
+    /**
+     * Records until the room is quiet again after words. Whether there were words is Home Assistant's to say, not the
+     * tablet's: microphones differ too much in how loud a voice comes out of them (the Pixel Tablet's is quiet), so a
+     * recording in which nothing stood out is sent as well, cut at [NOTHING_MS]. Null only when the microphone gave
+     * nothing at all.
+     */
+    private fun question(rec: AudioRecord, buf: ShortArray, mustStandOut: Boolean): ByteArray? {
         val out = ByteArrayOutputStream()
+        val room = room()
+        val loud = maxOf(room * 2.5f, 60f)   // above this, someone speaks
+        var peak = 0f
         var spoke = false
         var quietMs = 0
         var ms = 0
-        val loud = maxOf(floor * 2.5f, 450f)
         while (ms < MAX_QUESTION_MS) {
             val n = rec.read(buf, 0, CHUNK)
             if (n <= 0) break
             val level = rms(buf, n)
-            _state.value = VoiceState.Listening((level / 6000f).coerceIn(0f, 1f))
+            peak = maxOf(peak, level)
+            _state.value = VoiceState.Listening((level / maxOf(peak, loud * 3f)).coerceIn(0f, 1f))
             for (i in 0 until n) {
                 out.write(buf[i].toInt() and 0xff)
                 out.write(buf[i].toInt() shr 8 and 0xff)
             }
             ms += n * 1000 / RATE
-            if (level >= loud) {
+            // a voice once heard sets the bar: quiet is well under its loudest
+            if (level >= maxOf(loud, peak * 0.3f)) {
                 spoke = true
                 quietMs = 0
             } else {
                 quietMs += n * 1000 / RATE
             }
-            if (spoke && quietMs >= QUIET_AFTER_MS) break
-            if (!spoke && ms >= NOTHING_MS) return null
+            if (spoke && quietMs >= QUIET_AFTER_MS && ms >= 1200) break
+            if (!spoke && ms >= NOTHING_MS) break
         }
-        return if (spoke) out.toByteArray() else null
+        Log.i(TAG, "voice: question ${ms} ms, room ${room.toInt()}, bar ${loud.toInt()}, peak ${peak.toInt()}, words ${if (spoke) "heard" else "not told apart"}")
+        if (mustStandOut && !spoke) return null
+        return if (out.size() > RATE / 2) out.toByteArray() else null
     }
 
     /** Plays the assistant's spoken answer (api/ha/assist/say/<name>), and waits for its end. */
