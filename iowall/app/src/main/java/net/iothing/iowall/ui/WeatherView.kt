@@ -59,8 +59,6 @@ import kotlin.math.roundToInt
  * the day's facts; the next twelve hours as a line; the coming days with how far each one's temperature goes; the
  * warnings in force; and the rain of the last hour as a moving map (Net.kt: RainMap). */
 
-private fun JSONObject.dbl(k: String): Double? = (opt(k) as? Number)?.toDouble()
-
 /** A temperature the start page gives in °C, in the household's unit. */
 private fun deg(c: Double?, imperial: Boolean): Int? = c?.let { (if (imperial) it * 9 / 5 + 32 else it).roundToInt() }
 

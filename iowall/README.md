@@ -19,12 +19,20 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   which are swiped to; a view left alone for three minutes goes back to the wall. Money and health are never on the
   wall, not even as views to switch on: it is read by whoever walks by.
 - **The tablet's room:** what Home Assistant has in the room the tablet hangs in, as tiles: a light with its
-  brightness, a switch, the thermostat with − and +, a blind to open, stop and close, sensors to read. The rooms are
+  brightness, a switch, a fan with its speed, the thermostat with − and +, a blind to open, stop and close, sensors to read. The rooms are
   Home Assistant's own areas, so there is nothing to keep twice: pick the tablet's room (Home › Room) and it shows
   what people use there, without Home Assistant's diagnostic and configuration entities; a device given that area in
   Home Assistant shows up by itself. Lights, switches, fans, players and thermostats are switched by a tap; a lock or
   a cover is only shown until an admin says otherwise (Room › Choose what it shows), where an entity can also be left out or shown
   after all. An admin picking a room is what lets tablets switch in it, so that asks for the PIN when one is set.
+- **All of a device:** a tile shows the one thing people set most (a light's brightness, a fan's or a purifier's
+  speed, the thermostat's temperature); the corner of the tile opens the rest. A thermostat: its temperature or its
+  range, mode, preset, fan, swing and humidity. A fan or an air purifier: speed, its modes (auto, sleep), swing, which
+  way it turns. A light: white from warm to cold, a color, an effect. A blind: position and tilt. A player: source,
+  sound, mute, shuffle, repeat. A humidifier, a vacuum (start, pause, to its dock, find it, suction), a water heater,
+  a select, a number. Each control is there because the device itself offers it. Under it, what else the device has
+  in Home Assistant: its own settings and upkeep (a purifier's child lock, its display, what is left of its filter).
+  Those are read there, and set once an admin lets a tap in (Room › Choose what it shows › With their device).
 - **What plays:** a media player in the room shows what it plays, with its sleeve, where the track is, play, pause,
   next, previous and the volume; and on the wall itself as a small strip under the clock.
 - **A player of Music Assistant:** the tablet shows up in [Music Assistant](https://www.music-assistant.io/) (the

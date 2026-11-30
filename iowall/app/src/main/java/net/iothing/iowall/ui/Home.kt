@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
@@ -95,11 +96,11 @@ private val GONE = setOf("unavailable", "missing", "unknown")
 
 private val TILE = Color(0xB3141C28)
 private val TILE_ON = Color(0xF0FFD36B)
-private val INK = Color(0xFF1B1B1B)
+internal val INK = Color(0xFF1B1B1B)
 
 private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-private fun JSONObject.dbl(k: String): Double? = (opt(k) as? Number)?.toDouble()
+internal fun JSONObject.dbl(k: String): Double? = (opt(k) as? Number)?.toDouble()
 
 /** What plays in the room, if anything does: the player that plays, or one that is paused with something on it. */
 fun playingIn(room: JSONObject?): JSONObject? {
@@ -109,12 +110,12 @@ fun playingIn(room: JSONObject?): JSONObject? {
 }
 
 /** "Lamp" of "Living room lamp", in the living room. */
-private fun short(name: String, room: String): String =
+internal fun short(name: String, room: String): String =
     if (room.isNotEmpty() && name.length > room.length + 1 && name.startsWith(room, ignoreCase = true))
         name.substring(room.length).trim().replaceFirstChar { it.uppercase() }
     else name
 
-private fun iconOf(domain: String, kind: String): ImageVector = when (domain) {
+internal fun iconOf(domain: String, kind: String): ImageVector = when (domain) {
     "light" -> Icons.Filled.Lightbulb
     "switch", "input_boolean" -> Icons.Filled.PowerSettingsNew
     "fan" -> Icons.Filled.Air
@@ -126,6 +127,8 @@ private fun iconOf(domain: String, kind: String): ImageVector = when (domain) {
     "vacuum" -> Icons.Filled.CleaningServices
     "person", "device_tracker" -> Icons.Filled.Person
     "humidifier" -> Icons.Filled.WaterDrop
+    "water_heater" -> Icons.Filled.Thermostat
+    "select", "input_select", "number", "input_number" -> Icons.Filled.Tune
     "weather" -> Icons.Filled.Cloud
     else -> when (kind) {
         "temperature" -> Icons.Filled.Thermostat
@@ -154,22 +157,25 @@ fun HomeView(model: WallModel, now: ZonedDateTime, open: (Open) -> Unit) {
                 Btn("Choose the room", on = true) { open(Open.Room) }
             }
             r == null -> Message(why.ifEmpty { "Asking the start page…" })
-            else -> RoomBody(model, r, why)
+            else -> RoomBody(model, r, why, open)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoomBody(model: WallModel, r: JSONObject, why: String) {
-    val items = r.optJSONArray("items").objects()
+private fun RoomBody(model: WallModel, r: JSONObject, why: String, open: (Open) -> Unit) {
+    val all = r.optJSONArray("items").objects()
+    // what Home Assistant keeps aside on a device (its settings, its upkeep) is no tile: it is in its device's panel
+    val items = all.filter { !it.optBoolean("aside") }
+    val devices = all.groupingBy { it.optString("device") }.eachCount()
     val room = r.str("name")
     if (items.isEmpty()) return Message(why.ifEmpty { "Nothing in this room yet. Tap Room, top left, to add its lights, switches and sensors." })
     val player = playingIn(r)
     // what does not answer goes last: it has nothing to say and nothing to tap
     val rest = items.filter { it.optString("id") != player?.optString("id") }.sortedBy { it.optString("state") in GONE }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(28))) {
-        if (player != null) PlayerCard(model, player, room, Modifier.width(p(380)).fillMaxHeight())
+        if (player != null) PlayerCard(model, player, room, Modifier.width(p(380)).fillMaxHeight()) { open(Open.Thing(player.optString("id"))) }
         val scroll = rememberScrollState()
         Column(Modifier.weight(1f).fillMaxHeight().then(if (scroll.canScrollForward) Modifier.fadeBottom(0.9f) else Modifier).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(p(12))) {
@@ -177,7 +183,12 @@ private fun RoomBody(model: WallModel, r: JSONObject, why: String) {
             // four across, three beside what plays
             val width = if (player != null) 249 else 285
             FlowRow(horizontalArrangement = Arrangement.spacedBy(p(14)), verticalArrangement = Arrangement.spacedBy(p(14))) {
-                rest.forEach { key(it.optString("id")) { Tile(model, it, room, width) } }
+                rest.forEach {
+                    val id = it.optString("id")
+                    // more than the tile shows: what the thing itself takes, or what else its device has
+                    val more = hasMore(it) || (it.optString("device").isNotEmpty() && (devices[it.optString("device")] ?: 0) > 1)
+                    key(id) { Tile(model, it, room, width, more) { open(Open.Thing(id)) } }
+                }
             }
         }
     }
@@ -186,7 +197,7 @@ private fun RoomBody(model: WallModel, r: JSONObject, why: String) {
 /** A slider that shows [value] until a finger moves it, and says where it was let go; it keeps the finger's place
  *  for a few seconds, until the house has caught up. */
 @Composable
-private fun Slide(value: Float, from: Float, to: Float, modifier: Modifier, onDark: Boolean, onSet: (Int) -> Unit) {
+internal fun Slide(value: Float, from: Float, to: Float, modifier: Modifier, onDark: Boolean, onSet: (Int) -> Unit) {
     var mine by remember { mutableStateOf<Float?>(null) }
     var held by remember { mutableStateOf(false) }
     var let by remember { mutableIntStateOf(0) }
@@ -212,16 +223,17 @@ private fun Slide(value: Float, from: Float, to: Float, modifier: Modifier, onDa
 }
 
 @Composable
-private fun Mini(text: String, dark: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Mini(text: String, dark: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(p(10))).background(if (dark) Color(0x33FFFFFF) else Color(0x26000000)).clickable(onClick = onClick)
         .padding(horizontal = p(14), vertical = p(7)), contentAlignment = Alignment.Center) {
         Line(text, 22, if (dark) TEXT else INK, weight = FontWeight.Medium)
     }
 }
 
-/** One thing of the room: its name, how it is, and what a finger can do to it. */
+/** One thing of the room: its name, how it is, and what a finger can do to it. A tap switches it; what has nothing to
+ *  switch (a thermostat, a blind, a choice) opens whole instead, as does the corner of a tile that has [more] to it. */
 @Composable
-private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int) {
+private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int, more: Boolean, onOpen: () -> Unit) {
     val id = it.optString("id")
     val domain = it.optString("domain")
     val isOn = it.has("on") && !it.isNull("on") && it.optBoolean("on")
@@ -238,19 +250,27 @@ private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int) {
     val light = it.optJSONObject("light")
     val climate = it.optJSONObject("climate")
     val cover = it.optJSONObject("cover")
+    val fan = it.optJSONObject("fan")
+    val opens = domain in OPENS
     Column(
         Modifier.width(p(width)).height(p(156)).clip(RoundedCornerShape(p(18))).background(if (lit) TILE_ON else TILE)
-            .clickable(enabled = may && domain != "climate" && domain != "cover") {
-                model.thingAct(id, "toggle")
-                if (domain in RUN_ONCE) model.toast.value = name
+            .clickable(enabled = (may && !opens) || (more && !gone)) {
+                if (!may || opens) onOpen()
+                else {
+                    model.thingAct(id, "toggle")
+                    if (domain in RUN_ONCE) model.toast.value = name
+                }
             }.padding(horizontal = p(16), vertical = p(12)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
             Icon(iconOf(domain, it.str("class")), null, Modifier.size(p(30)), tint = if (lit) INK else if (isOn) SUNNY else DIM)
             // a tile with nothing to set under its name has room for a name of two lines ("Air quality monitor carbon dioxide")
-            val set = may && ((domain == "light" && light?.optBoolean("dims") == true) || climate != null || cover != null)
+            val set = may && ((domain == "light" && light?.optBoolean("dims") == true) || climate != null || cover != null || fan?.optBoolean("canSpeed") == true)
             Text(name, Modifier.weight(1f), color = if (gone) DIM else main, fontSize = f(24), lineHeight = f(28), fontWeight = FontWeight.SemiBold,
                 maxLines = if (set) 1 else 2, overflow = TextOverflow.Ellipsis)
+            // the whole of it: its modes, its settings, what else its device has
+            if (more && !gone) Icon(Icons.Filled.Tune, "All of it", Modifier.size(p(40)).clip(CircleShape).clickable(onClick = onOpen).padding(p(5)),
+                tint = if (lit) INK else DIM)
         }
         Line(it.str("text"), 22, second, Modifier.padding(top = p(4)))
         Box(Modifier.weight(1f))
@@ -260,18 +280,13 @@ private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int) {
                 Slide((light?.dbl("brightness") ?: 0.0).toFloat(), 0f, 100f, Modifier.fillMaxWidth().height(p(44)), onDark = !lit) { v ->
                     if (v < 1) model.thingAct(id, "off") else model.thingSet(id, JSONObject().put("brightness", v.coerceIn(1, 100)))
                 }
-            climate != null -> {
-                val target = climate.dbl("target")
-                val step = climate.dbl("step") ?: 0.5
-                if (target != null) {
-                    fun set(t: Double) = model.thingSet(id, JSONObject().put("temperature",
-                        t.coerceIn(climate.dbl("min") ?: 7.0, climate.dbl("max") ?: 35.0)))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
-                        Mini("−", true) { set(target - step) }
-                        Line("%.1f°".format(target).replace(".0°", "°"), 26, modifier = Modifier.weight(1f), align = TextAlign.Center)
-                        Mini("+", true) { set(target + step) }
-                    }
+            fan?.optBoolean("canSpeed") == true ->
+                Slide(if (isOn) (fan.dbl("speed") ?: 0.0).toFloat() else 0f, 0f, 100f, Modifier.fillMaxWidth().height(p(44)), onDark = !lit) { v ->
+                    model.thingSet(id, JSONObject().put("speed", v.coerceIn(0, 100)))
                 }
+            climate != null -> climate.dbl("target")?.let { target ->
+                Stepped(target, climate.dbl("step") ?: 0.5, climate.dbl("min") ?: 7.0, climate.dbl("max") ?: 35.0,
+                    { t -> "%.1f°".format(t).replace(".0°", "°") }, compact = true) { t -> model.thingSet(id, JSONObject().put("temperature", t)) }
             }
             cover != null -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(p(8))) {
                 if (cover.optBoolean("canOpen")) Mini("Open", true, Modifier.weight(1f)) { model.thingSet(id, JSONObject().put("action", "open")) }
@@ -302,7 +317,7 @@ private fun Round(icon: ImageVector, what: String, size: Int, filled: Boolean = 
 
 /** The sleeve, the title, where the track is, and the buttons a player has: what plays in the room. */
 @Composable
-private fun PlayerCard(model: WallModel, it: JSONObject, room: String, modifier: Modifier) {
+private fun PlayerCard(model: WallModel, it: JSONObject, room: String, modifier: Modifier, onOpen: () -> Unit) {
     val id = it.optString("id")
     val media = it.optJSONObject("media") ?: JSONObject()
     val may = it.optBoolean("control")
@@ -317,7 +332,12 @@ private fun PlayerCard(model: WallModel, it: JSONObject, room: String, modifier:
         }
     }
     Column(modifier.clip(RoundedCornerShape(p(24))).background(TILE).padding(p(20)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Line(short(it.str("name"), room).uppercase(), 18, DIM, weight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(p(40)))
+            Line(short(it.str("name"), room).uppercase(), 18, DIM, Modifier.weight(1f), weight = FontWeight.Bold, align = TextAlign.Center)
+            // its source, its sound, shuffle and repeat
+            Icon(Icons.Filled.Tune, "All of it", Modifier.size(p(40)).clip(CircleShape).clickable(onClick = onOpen).padding(p(5)), tint = DIM)
+        }
         Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = p(12)), contentAlignment = Alignment.Center) {
             val s = sleeve
             if (s != null) {
@@ -394,7 +414,7 @@ fun PlayingStrip(model: WallModel, onOpen: () -> Unit) {
 
 /** An entity in the room as the admin's picker has it: how the room has it (tap, show, hide), and whether a tap could
  *  switch it at all. */
-private data class Pick(val id: String, val name: String, val text: String, val how: String, val taps: Boolean)
+private data class Pick(val id: String, val name: String, val text: String, val how: String, val taps: Boolean, val aside: Boolean)
 
 /** The tablet's room: one of Home Assistant's own areas, with what Home Assistant has in it. There is no list of rooms
  *  to keep here: a room made, renamed or filled in Home Assistant is the same room on the wall. An admin picking a
@@ -497,7 +517,7 @@ private fun RoomEditor(model: WallModel, id: String, onBack: () -> Unit) {
         val o = if (r.status == 200) r.json() else null
         if (o != null && !o.has("error") && o.optBoolean("enabled", true)) {
             name = o.str("name")
-            picks = o.optJSONArray("items").objects().map { Pick(it.optString("id"), it.str("name"), it.str("text"), it.optString("how"), it.optBoolean("taps")) }
+            picks = o.optJSONArray("items").objects().map { Pick(it.optString("id"), it.str("name"), it.str("text"), it.optString("how"), it.optBoolean("taps"), it.optBoolean("aside")) }
             ready = true
         } else {
             // without the room as it is, saving would undo what was chosen: nothing is saved from here
@@ -542,10 +562,14 @@ private fun RoomEditor(model: WallModel, id: String, onBack: () -> Unit) {
         }
         if (status.isNotEmpty()) Line(status, 22, if (status == "Saving…") DIM else RED)
         if (!ready && status.isEmpty()) Line("Asking Home Assistant…", 24, DIM)
-        for (shown in listOf(true, false)) {
-            val part = picks.filter { (it.how != "hide") == shown }
+        // the room's own tiles; then what is shown with its device (its settings, its upkeep); then what is left out
+        for (place in 0..2) {
+            val shown = place < 2
+            val part = picks.filter { if (shown) it.how != "hide" && it.aside == (place == 1) else it.how == "hide" }
             if (part.isEmpty()) continue
-            Head(if (shown) "IN THIS ROOM" else "LEFT OUT")
+            Head(when (place) { 0 -> "IN THIS ROOM"; 1 -> "WITH THEIR DEVICE"; else -> "LEFT OUT" })
+            if (place == 1) Text("A device's own settings and upkeep (a child lock, a display, a filter). They are no tiles: they open with their device, " +
+                "from the corner of its tile, and are only shown there until a tap is let in here.", color = DIM, fontSize = f(20), lineHeight = f(26))
             part.forEach { pk ->
                 key(pk.id) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(8))) {

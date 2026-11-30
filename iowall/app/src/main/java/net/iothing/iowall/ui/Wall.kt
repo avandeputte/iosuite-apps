@@ -101,6 +101,8 @@ sealed interface Open {
     data object AlarmList : Open
     data object Settings : Open
     data object Room : Open
+    /** One thing of the room, whole: all it takes, and what else its device has. */
+    data class Thing(val id: String) : Open
     data class Article(val item: JSONObject) : Open
     data class Web(val address: String, val from: JSONObject) : Open
 }
@@ -259,6 +261,7 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
             Open.AlarmList -> AlarmsPanel(close)
             Open.Settings -> SettingsPanel(model, activity, available, onViews = { viewsOff = Prefs.viewsOff }, onRoom = { open = Open.Room }, onClose = close)
             Open.Room -> RoomPanel(model, close)
+            is Open.Thing -> ThingPanel(model, o.id, close)
             is Open.Article -> ArticlePanel(model, o.item, onRead = { open = Open.Web(it, o.item) }, onClose = close)
             // the article's own page; closing it goes back to the article it was opened from
             is Open.Web -> WebPanel(o.address) { open = Open.Article(o.from) }

@@ -223,7 +223,13 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         }
         if (!o.has("state")) return
         roomHold = System.currentTimeMillis() + 1500
-        thing(id) { old -> o.put("name", old.str("name")).put("control", old.optBoolean("control")) }
+        thing(id) { old ->
+            // what the room said of it stays: its name there, whether a tap is let in, its device
+            o.put("name", old.str("name")).put("control", old.optBoolean("control"))
+            if (old.has("device")) o.put("device", old.optString("device"))
+            if (old.optBoolean("aside")) o.put("aside", true)
+            o
+        }
     }
 
     /** toggle | on | off; a switchable thing shows the other state at once, and the start page's answer after. */
