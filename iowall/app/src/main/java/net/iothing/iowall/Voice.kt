@@ -1,0 +1,443 @@
+package net.iothing.iowall
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.media.ToneGenerator
+import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.tensorflow.lite.Interpreter
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.concurrent.thread
+import kotlin.math.sqrt
+
+/** What the voice is doing, for the screen. */
+sealed interface VoiceState {
+    data object Idle : VoiceState
+    data class Listening(val level: Float) : VoiceState      // 0…1: how loud the room is, to show it hears
+    data object Thinking : VoiceState
+    data class Answer(val heard: String, val said: String, val more: Boolean) : VoiceState
+    data class Problem(val text: String) : VoiceState
+}
+
+/**
+ * "Hey Jarvis": Home Assistant's assistant by voice, as on the 7B (voice.c), with the wake word heard on the tablet
+ * itself.
+ *
+ * The wake word is openWakeWord's "hey jarvis" (github.com/dscripka/openWakeWord; its models are fetched from that
+ * project's release the first time listening is turned on, and are licensed CC BY-NC-SA 4.0): 16 kHz sound in pieces of
+ * 80 ms goes through a mel spectrogram model, the last 76 mel frames through an embedding model, and the last 16
+ * embeddings through the wake word's own model, which gives a score between 0 and 1. Nothing leaves the tablet until
+ * the word is heard.
+ *
+ * Then: a beep, the question is recorded until the room is quiet again, and sent to the start page
+ * (POST /api/ha/assist/audio), which asks Home Assistant; the answer is shown and, when Settings says so, said aloud.
+ */
+object Voice {
+    private const val RATE = 16000
+    private const val CHUNK = 1280            // 80 ms
+    private const val THRESHOLD = 0.5f
+    private const val MAX_QUESTION_MS = 12_000
+    private const val QUIET_AFTER_MS = 900    // this long quiet after words: the question is over
+    private const val NOTHING_MS = 6_000      // nothing stood out for this long: what there is, is sent
+    private const val MODELS = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
+    private val FILES = listOf("melspectrogram.tflite", "embedding_model.tflite", "hey_jarvis_v0.1.tflite")
+
+    private val _state = MutableStateFlow<VoiceState>(VoiceState.Idle)
+    val state: StateFlow<VoiceState> = _state
+
+    private lateinit var app: Context
+    @Volatile private var worker: Thread? = null
+    @Volatile private var run = false
+    @Volatile private var askAsked = false
+    @Volatile private var note = ""
+    private val recent = FloatArray(25)       // the level of the last two seconds' pieces (RMS of 16-bit samples)
+    private var recentAt = 0
+    /** The room's own level: the quietest piece of the last two seconds (a voice has gaps; the room's hum has none). */
+    private fun room(): Float = recent.filter { it > 0f }.minOrNull() ?: 0f
+
+    fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** A line for Settings. */
+    fun status(): String = when {
+        !::app.isInitialized -> ""
+        !allowed(app) -> "The microphone is not allowed yet: turning this on asks for it."
+        note.isNotEmpty() -> note
+        Prefs.listen && worker != null -> "Listening. Say “Hey Jarvis”, wait for the beep, then ask."
+        else -> "Off. The microphone button on the wall's bar asks without the wake word."
+    }
+
+    /** Starts or stops listening as Settings says; called at start and when the setting or the permission changes. */
+    fun sync(c: Context) {
+        app = c.applicationContext
+        if (Prefs.listen && Prefs.token.isNotEmpty() && allowed(app)) start() else if (!askAsked) stop()
+    }
+
+    /** The microphone button: ask now, without the wake word. */
+    fun askNow() {
+        if (!::app.isInitialized) return
+        if (!allowed(app)) {
+            _state.value = VoiceState.Problem("The microphone is not allowed: turn on “Hey Jarvis” in Settings once to allow it")
+            return
+        }
+        askAsked = true
+        start()
+    }
+
+    fun dismiss() {
+        if (_state.value is VoiceState.Answer || _state.value is VoiceState.Problem) _state.value = VoiceState.Idle
+    }
+
+    private fun start() {
+        run = true
+        if (worker != null) return
+        worker = thread(name = "voice", isDaemon = true) {
+            try {
+                loop()
+            } catch (e: Throwable) {
+                Log.w(TAG, "voice", e)
+                note = "Listening stopped: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                worker = null
+            }
+        }
+    }
+
+    fun stop() {
+        run = false
+    }
+
+    // ------------------------------------------------------------------ the wake word
+
+    private class Detector(dir: File) {
+        private val mel = Interpreter(File(dir, FILES[0])).apply { resizeInput(0, intArrayOf(1, CHUNK + 480)); allocateTensors() }
+        private val emb = Interpreter(File(dir, FILES[1])).apply { allocateTensors() }
+        private val word = Interpreter(File(dir, FILES[2])).apply { allocateTensors() }
+        private val raw = FloatArray(CHUNK + 480)                 // the piece and the 30 ms before it
+        private val mels = Array(76) { FloatArray(32) { 1f } }    // the last 76 mel frames
+        private val feats = Array(16) { FloatArray(96) }          // the last 16 embeddings
+        private var have = 0
+        private val melOut = Array(1) { Array(1) { Array(8) { FloatArray(32) } } }
+        private val embIn = Array(1) { Array(76) { Array(32) { FloatArray(1) } } }
+        private val embOut = Array(1) { Array(1) { Array(1) { FloatArray(96) } } }
+        private val wordOut = Array(1) { FloatArray(1) }
+
+        /** One piece of 80 ms in; the wake word's score out (0 until enough has been heard). */
+        fun feed(pcm: ShortArray): Float {
+            System.arraycopy(raw, CHUNK, raw, 0, 480)
+            for (i in 0 until CHUNK) raw[480 + i] = pcm[i].toFloat()
+            mel.run(arrayOf(raw), melOut)
+            System.arraycopy(mels, 8, mels, 0, 68)
+            for (i in 0 until 8) mels[68 + i] = FloatArray(32) { j -> melOut[0][0][i][j] / 10f + 2f }
+            for (i in 0 until 76) for (j in 0 until 32) embIn[0][i][j][0] = mels[i][j]
+            emb.run(embIn, embOut)
+            System.arraycopy(feats, 1, feats, 0, 15)
+            feats[15] = embOut[0][0][0].copyOf()
+            if (++have < 16) return 0f
+            word.run(arrayOf(feats), wordOut)
+            return wordOut[0][0]
+        }
+
+        /** Forget what was heard (after an answer: its own voice must not wake it). */
+        fun reset() {
+            have = 0
+            raw.fill(0f)
+            mels.forEach { it.fill(1f) }
+        }
+
+        fun close() {
+            mel.close(); emb.close(); word.close()
+        }
+    }
+
+    /** The wake word's models, fetched once. */
+    private fun models(): File? {
+        val dir = File(app.filesDir, "oww").apply { mkdirs() }
+        for (f in FILES) {
+            val to = File(dir, f)
+            if (to.length() > 100_000) continue
+            note = "Fetching the wake word ($f)…"
+            val tmp = File(dir, "$f.part")
+            val ok = runCatching {
+                val c = URL("$MODELS/$f").openConnection() as HttpURLConnection
+                c.connectTimeout = 15_000
+                c.readTimeout = 60_000
+                try {
+                    if (c.responseCode != 200) error("GitHub said ${c.responseCode}")
+                    c.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                } finally {
+                    c.disconnect()
+                }
+                tmp.renameTo(to)
+            }.getOrElse {
+                note = "The wake word could not be fetched (${it.message}). It is tried again in a minute."
+                false
+            }
+            if (!ok) return null
+        }
+        note = ""
+        return dir
+    }
+
+    // ------------------------------------------------------------------ the microphone's loop
+
+    private fun rms(b: ShortArray, n: Int): Float {
+        var s = 0.0
+        for (i in 0 until n) s += b[i].toDouble() * b[i]
+        return sqrt(s / n.coerceAtLeast(1)).toFloat()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun loop() {
+        var detector: Detector? = null
+        var triedAt = 0L
+        val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(min, CHUNK * 2 * 8))
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
+            note = "The microphone could not be opened"
+            askAsked = false
+            return
+        }
+        val buf = ShortArray(CHUNK)
+        try {
+            rec.startRecording()
+            Log.i(TAG, "voice: listening" + if (Prefs.listen) " for the wake word" else "")
+            while (run) {
+                var n = 0
+                while (n < CHUNK) {
+                    val r = rec.read(buf, n, CHUNK - n)
+                    if (r <= 0) error("the microphone stopped ($r)")
+                    n += r
+                }
+                var woke = false
+                if (Prefs.listen) {
+                    if (detector == null && System.currentTimeMillis() - triedAt > 60_000) {
+                        triedAt = System.currentTimeMillis()
+                        detector = models()?.let { runCatching { Detector(it) }.onFailure { e -> note = "The wake word did not load: ${e.message}" }.getOrNull() }
+                    }
+                    val level = rms(buf, CHUNK)
+                    recent[recentAt++ % recent.size] = level
+                    val score = detector?.feed(buf) ?: 0f
+                    woke = score >= THRESHOLD
+                    if (woke) Log.i(TAG, "voice: woke, score $score, room ${room().toInt()}, this piece ${level.toInt()}")
+                }
+                if (woke || askAsked) {
+                    askAsked = false
+                    Music.duck(true)   // what the tablet itself plays is quieter while it listens and answers
+                    Alarms.hold(true)  // and what rings keeps quiet: "stop" is to be heard
+                    try {
+                        converse(rec, buf)
+                    } finally {
+                        Music.duck(false)
+                        Alarms.hold(false)
+                    }
+                    detector?.reset()
+                }
+                if (!Prefs.listen) break   // asked by the button only: done
+            }
+        } finally {
+            runCatching { rec.stop() }
+            rec.release()
+            detector?.close()
+            if (_state.value is VoiceState.Listening || _state.value is VoiceState.Thinking) _state.value = VoiceState.Idle
+        }
+    }
+
+    private fun beep(tone: Int = ToneGenerator.TONE_PROP_BEEP) {
+        runCatching {
+            val t = ToneGenerator(AudioManager.STREAM_MUSIC, 70)
+            t.startTone(tone, 120)
+            Thread.sleep(180)
+            t.release()
+        }
+    }
+
+    /** A question and its answer, and again while the assistant asks something back. */
+    private fun converse(rec: AudioRecord, buf: ShortArray) {
+        var conversation = ""
+        while (true) {
+            beep()
+            // what the beep left in the microphone is thrown away
+            repeat(3) { rec.read(buf, 0, CHUNK) }
+            // a follow-up nobody answers ends quietly; a first question is always sent
+            val pcm = question(rec, buf, mustStandOut = conversation.isNotEmpty())
+            if (pcm == null) {
+                _state.value = if (conversation.isEmpty()) VoiceState.Problem("I did not hear anything") else VoiceState.Idle
+                return
+            }
+            _state.value = VoiceState.Thinking
+            val speak = Prefs.speak
+            val r = Api.postBytes("/api/ha/assist/audio?rate=$RATE&speak=${if (speak) "true" else "false"}" +
+                (if (conversation.isNotEmpty()) "&conversation=" + URLEncoder.encode(conversation, "UTF-8") else ""), pcm, "application/octet-stream")
+            val o = r.json()
+            if (!r.ok || o == null) {
+                _state.value = VoiceState.Problem(when (r.status) {
+                    422 -> "I did not catch any words"
+                    404 -> "The start page has no assistant yet (Settings › Home Assistant)"
+                    else -> r.why.ifEmpty { "No answer" }
+                })
+                beep(ToneGenerator.TONE_PROP_NACK)
+                return
+            }
+            // "set a timer for ten minutes": the family's timer on the start page, which this wall rings (Home Assistant's
+            // own timers need a voice satellite of its own, and it says so to anything else)
+            val heard = o.str("heard")
+            Log.i(TAG, "voice: heard \"$heard\"")
+            val asked = TimerWords.ask(heard, ringing = Alarms.ringing.value != null, running = Alarms.timers.value.isNotEmpty())
+            val timerSaid = when (asked) {
+                is TimerAsk.Start -> {
+                    Alarms.startTimerOf(asked.seconds, asked.label)
+                    "A timer of ${TimerWords.said(asked.seconds)}" + if (asked.label.isNotEmpty()) " for ${asked.label.lowercase()}" else ""
+                }
+                TimerAsk.Cancel -> {
+                    val t = Alarms.timers.value.firstOrNull()
+                    if (Alarms.ringing.value != null) {
+                        Alarms.stop()
+                        "Stopped"
+                    } else if (t != null) {
+                        Alarms.cancelTimer(t)
+                        "The timer is cancelled"
+                    } else "No timer is running"
+                }
+                TimerAsk.Snooze -> {
+                    val t = Alarms.ringing.value?.timer
+                    if (t != null) {
+                        Alarms.more(t)
+                        "One more minute"
+                    } else {
+                        Alarms.snooze()
+                        "Again in ${Prefs.snoozeMin} minutes"
+                    }
+                }
+                TimerAsk.HowLong -> "For how long? Say it in one go: “a timer for ten minutes”"
+                null -> alarm(heard)
+            }
+            if (timerSaid != null) {
+                _state.value = VoiceState.Answer(heard, timerSaid, false)
+                return
+            }
+            val more = o.optBoolean("more")
+            _state.value = VoiceState.Answer(o.str("heard"), o.str("said"), more)
+            val audio = o.str("audio")
+            if (speak && audio.isNotEmpty()) say(audio) else Thread.sleep(if (more) 2500 else 0)
+            conversation = o.str("conversation")
+            if (!more || conversation.isEmpty()) return
+        }
+    }
+
+    /** "set an alarm for seven", "cancel the alarm": this tablet's own alarms (Home Assistant has none of them). What
+     *  is said back, or null when the words are not about an alarm. */
+    private fun alarm(heard: String): String? {
+        val now = LocalDateTime.now()
+        val h24 = Prefs.clock24
+        fun told(a: WallAlarm): String {
+            val day = if (a.days == 0 && a.after > 0) Instant.ofEpochMilli(a.after).atZone(ZoneId.systemDefault()).toLocalDate() else null
+            return listOf(AlarmWords.time(a.hour, a.minute, h24), AlarmWords.days(a.days, day, now.toLocalDate())).filter(String::isNotEmpty).joinToString(" ")
+        }
+        return when (val asked = AlarmWords.ask(heard, now)) {
+            is AlarmAsk.Set -> {
+                val after = asked.day?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L
+                val a = WallAlarm(asked.hour, asked.minute, asked.days, true, asked.label, after)
+                if (Alarms.addAlarm(a)) "An alarm for ${told(a)}" + if (a.label.isNotEmpty()) ", ${a.label.lowercase()}" else ""
+                else "This tablet keeps ${Alarms.ALARMS} alarms and all are taken. Cancel one first"
+            }
+            is AlarmAsk.Cancel -> {
+                val on = Alarms.alarmsOn()
+                val which = when {
+                    asked.all -> on
+                    asked.hour == null -> on
+                    else -> on.filter { it.minute == asked.minute && if (asked.sure) it.hour == asked.hour else it.hour % 12 == asked.hour }
+                }
+                when {
+                    on.isEmpty() -> "No alarm is set"
+                    which.isEmpty() -> "There is no alarm at that time. Set: " + on.joinToString(", ") { told(it) }
+                    which.size > 1 && !asked.all -> "Which one? Say its time: " + which.joinToString(", ") { told(it) }
+                    else -> {
+                        Alarms.cancelAlarms(which)
+                        if (which.size == 1) "The ${AlarmWords.time(which[0].hour, which[0].minute, h24)} alarm is cancelled" else "All alarms are cancelled"
+                    }
+                }
+            }
+            AlarmAsk.Tell -> Alarms.alarmsOn().let { on -> if (on.isEmpty()) "No alarm is set" else "Alarms: " + on.joinToString(", ") { told(it) } }
+            AlarmAsk.ForWhen -> "For what time? Say it in one go: “an alarm for seven a.m.”"
+            null -> null
+        }
+    }
+
+    /**
+     * Records until the room is quiet again after words. Whether there were words is Home Assistant's to say, not the
+     * tablet's: microphones differ too much in how loud a voice comes out of them (the Pixel Tablet's is quiet), so a
+     * recording in which nothing stood out is sent as well, cut at [NOTHING_MS]. Null only when the microphone gave
+     * nothing at all.
+     */
+    private fun question(rec: AudioRecord, buf: ShortArray, mustStandOut: Boolean): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val room = room()
+        val loud = maxOf(room * 2.5f, 60f)   // above this, someone speaks
+        var peak = 0f
+        var spoke = false
+        var quietMs = 0
+        var ms = 0
+        while (ms < MAX_QUESTION_MS) {
+            val n = rec.read(buf, 0, CHUNK)
+            if (n <= 0) break
+            val level = rms(buf, n)
+            peak = maxOf(peak, level)
+            _state.value = VoiceState.Listening((level / maxOf(peak, loud * 3f)).coerceIn(0f, 1f))
+            for (i in 0 until n) {
+                out.write(buf[i].toInt() and 0xff)
+                out.write(buf[i].toInt() shr 8 and 0xff)
+            }
+            ms += n * 1000 / RATE
+            // a voice once heard sets the bar: quiet is well under its loudest
+            if (level >= maxOf(loud, peak * 0.3f)) {
+                spoke = true
+                quietMs = 0
+            } else {
+                quietMs += n * 1000 / RATE
+            }
+            if (spoke && quietMs >= QUIET_AFTER_MS && ms >= 1200) break
+            if (!spoke && ms >= NOTHING_MS) break
+        }
+        Log.i(TAG, "voice: question ${ms} ms, room ${room.toInt()}, bar ${loud.toInt()}, peak ${peak.toInt()}, words ${if (spoke) "heard" else "not told apart"}")
+        if (mustStandOut && !spoke) return null
+        return if (out.size() > RATE / 2) out.toByteArray() else null
+    }
+
+    /** Plays the assistant's spoken answer (api/ha/assist/say/<name>), and waits for its end. */
+    private fun say(path: String) {
+        val r = Api.get("/" + path.trimStart('/'))
+        val b = r.body
+        if (!r.ok || b == null) return
+        val f = File(app.cacheDir, "answer.audio")
+        runCatching {
+            f.writeBytes(b)
+            val done = Object()
+            var over = false
+            val mp = MediaPlayer()
+            mp.setDataSource(f.absolutePath)
+            mp.setOnCompletionListener { synchronized(done) { over = true; done.notifyAll() } }
+            mp.setOnErrorListener { _, _, _ -> synchronized(done) { over = true; done.notifyAll() }; true }
+            mp.prepare()
+            mp.start()
+            synchronized(done) { if (!over) done.wait(60_000) }
+            mp.release()
+        }.onFailure { Log.w(TAG, "say", it) }
+    }
+}

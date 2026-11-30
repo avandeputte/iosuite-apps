@@ -1,0 +1,161 @@
+# ioWall
+
+*The start page's wall on an Android tablet that does nothing else.*
+
+An app that puts the wall of the [start page](https://github.com/avandeputte/iosuite/tree/main/iostart) (`#/wall`) on
+a tablet, on power and always on, and takes the tablet over: it is the home screen, nothing else can be opened, and it
+is back after a restart. It does what the [firmware for the ESP32-P4 screens](https://github.com/avandeputte/iosuite/tree/main/devices/tab5-wall)
+does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
+
+- **The wall:** clock and date, the weather now with the coming hours and days and a rain note, today's events with
+  their places ("6:00 PM Dinner @ Nan Xiang Dumpling") and the week's (a tap on Week), birthdays, today's tasks, Home
+  Assistant tiles, and ioPix photos behind it all, one fading into the next (or a sky, or black: the start page's
+  wall setting).
+- **Whose each event is:** a wall in the living room is everyone's, so an event carries a badge, in their colour, for
+  each member of the family it is for: the ones it is tagged with in ioCalendar, or, on a calendar of the person the
+  tablet is signed in as, that person.
+- **Views a swipe away,** each on the whole screen: the tablet's room, the month, today's tasks to tick off, the papers to
+  renew, the weather and the headlines. A view is there when the person signed in may see its app; Settings chooses
+  which are swiped to; a view left alone for three minutes goes back to the wall. Money and health are never on the
+  wall, not even as views to switch on: it is read by whoever walks by.
+- **The tablet's room:** what Home Assistant has in the room the tablet hangs in, as tiles: a light with its
+  brightness, a switch, a fan with its speed, the thermostat with − and +, a blind to open, stop and close, sensors to read. The rooms are
+  Home Assistant's own areas, so there is nothing to keep twice: pick the tablet's room (Home › Room) and it shows
+  what people use there, without Home Assistant's diagnostic and configuration entities; a device given that area in
+  Home Assistant shows up by itself. Lights, switches, fans, players and thermostats are switched by a tap; a lock or
+  a cover is only shown until an admin says otherwise (Room › Choose what it shows), where an entity can also be left out or shown
+  after all. An admin picking a room is what lets tablets switch in it, so that asks for the PIN when one is set.
+- **All of a device:** a tile shows the one thing people set most (a light's brightness, a fan's or a purifier's
+  speed, the thermostat's temperature); the corner of the tile opens the rest. A thermostat: its temperature or its
+  range, mode, preset, fan, swing and humidity. A fan or an air purifier: speed, its modes (auto, sleep), swing, which
+  way it turns. A light: white from warm to cold, a color, an effect. A blind: position and tilt. A player: source,
+  sound, mute, shuffle, repeat. A humidifier, a vacuum (start, pause, to its dock, find it, suction), a water heater,
+  a select, a number. Each control is there because the device itself offers it. Under it, what else the device has
+  in Home Assistant: its own settings and upkeep (a purifier's child lock, its display, what is left of its filter).
+  Those are read there, and set once an admin lets a tap in (Room › Choose what it shows › With their device).
+- **What plays:** a media player in the room shows what it plays, with its sleeve, where the track is, play, pause,
+  next, previous and the volume; and on the wall itself as a small strip under the clock.
+- **A player of Music Assistant:** the tablet shows up in [Music Assistant](https://www.music-assistant.io/) (the
+  music server that comes with Home Assistant) as a player of its own, to play to, to group with others and to use in
+  automations. Turn on Music Assistant's "Squeezelite" player provider; the tablet finds it on the network, or beside
+  Home Assistant where the start page knows it to be (or type its address in Settings), and Settings names the player. Home Assistant then has a media player for the tablet too:
+  add it to the room for its sleeve and buttons. While the assistant listens and answers, the music is quieter.
+- **The month:** the five weeks from this one, with what is on each day and an initial for whose it is, and the
+  arrows turn to whole months; tap a day for its events in full and what comes after it, and add an event for that
+  day.
+- **The weather in full:** now, with what it feels like, the wind, humidity, UV, the air and the sun's hours; the
+  next twelve hours as a line with the chance of rain; five days with how far each goes; the warnings in force; and
+  the rain of the last hour as a moving map (radar from [RainViewer](https://www.rainviewer.com/) over the map
+  of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, darkened on the tablet and kept there
+  for a month; the tablet fetches both itself: they learn roughly where it is, and nothing else).
+- **Headlines:** the newest articles of the feeds followed on the start page's Feeds page, the newest one large; a
+  tap opens one to read, and *Read it here* opens the article's own page on the wall, where its links can be
+  followed (a page to read, not a browser: no address to type, only web links, nothing downloaded); or a code takes it
+  along on a phone. Nothing is marked read from the wall.
+- **A photo frame,** if you want one (Settings › Photo frame: On or Off, and after how long): left alone for ten minutes the wall shows the photo by itself,
+  with a small clock; a touch brings the wall back. Not while a timer runs or the house has something to say.
+- **Touch:** tap an event for its details and who it is for, tick a task done, tap a Home Assistant tile to switch it,
+  tap the background for the bar and again for the next photo. The bar adds a task or an event, makes the photo a
+  favorite in ioPix, and opens the timers, the alarms and Settings.
+- **"Hey Jarvis":** say it, wait for the beep, and ask Home Assistant's assistant; the answer is shown and said
+  aloud. The wake word is heard on the tablet itself, so nothing is sent anywhere until it is said. The microphone
+  button on the bar asks without the wake word. It needs the assistant turned on in the start page's Settings ›
+  Home Assistant.
+- **Timers** are the family's: one started here counts down on every start page too, and one started there rings
+  here. By a tap, or by voice: "Hey Jarvis, set a timer for ten minutes", "a five minute pasta timer", "an hour and
+  a half", "cancel the timer". The wall starts these itself from the words Home Assistant heard (Home Assistant's
+  own timers only run on its voice satellites).
+- **What rings is stopped by voice too:** a ring is two seconds of sound and three of quiet, and in the quiet the
+  tablet hears "Hey Jarvis". Then "stop" (or "that's enough", "okay, thanks") ends it, "snooze" gives a timer one more
+  minute and an alarm its snooze. The ring is quiet while the assistant listens.
+- **An alarm clock** (four alarms, by weekday or once, with snooze), on the tablet's speaker. By a tap, or by
+  voice: "Hey Jarvis, set an alarm for 7 AM", "wake me up at half past six tomorrow", "an alarm at 6:45 on
+  weekdays", "an alarm in twenty minutes", "cancel the 7 AM alarm", "what alarms are set?". A time said without
+  morning or evening is the next time the clock shows it, and what was understood is shown ("An alarm for 7:00 PM
+  today"). The house's own alarm ("arm the alarm") stays Home Assistant's.
+- **Brightness:** by day as bright as the room (the tablet's light sensor), up to what Settings allows. At night,
+  from 22:00 to 06:00 by default, it dims (or goes black); a touch lights it for 30 seconds.
+- **Updates itself** at 3 AM from the release [`iowall-latest`](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest)
+  (Settings turns that off, and has "Check and update").
+
+## Install it
+
+The wall can only lock the tablet to itself as its *device owner*, and Android lets an app be made that only on a
+tablet with no account on it. So: a tablet fresh from a factory reset, and a computer with
+[adb](https://developer.android.com/tools/releases/platform-tools) once.
+
+1. Reset the tablet (Settings › System › Reset options › Erase all data). In the set-up that follows, join the
+   Wi-Fi and **skip signing in to a Google account**, and skip the screen lock.
+2. Turn on USB debugging: Settings › About tablet, tap *Build number* seven times; then Settings › System ›
+   Developer options › USB debugging. Connect the tablet to the computer and allow it on the tablet's screen.
+3. From the computer, with `iowall.apk` from the [release](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest):
+
+   ```sh
+   adb install iowall.apk
+   adb shell dpm set-device-owner net.iothing.iowall/.AdminReceiver
+   adb shell am start -n net.iothing.iowall/.MainActivity
+   ```
+
+   `set-device-owner` answers "Success". When it says there are accounts on the device, an account was added in
+   step 1: remove it in Settings › Passwords & accounts (or reset again).
+4. On the tablet: type the start page's address (`192.168.1.20:8600`, or `https://start.example.com` when no sign-in
+   page such as Cloudflare Access stands in front of it), then let it in: scan the QR code with your phone, or open
+   the start page at `#/pair` and type the code. Or sign in on the tablet with your name and password. The tablet
+   gets an app password of yours ("Wall display (Pixel Tablet)", in the start page's Settings › Account), so it sees
+   what you see. Remove that password and the tablet goes back to setting up.
+5. USB debugging can be turned off again (Settings on the wall › Android settings).
+
+From then on the tablet starts into the wall, Home and Recents do nothing, there is no status bar and no lock screen,
+the screen stays on while it has power, and updates install by themselves.
+
+**Without a reset** the app can still be installed and picked as the home app (Android asks at the first press of
+Home). The system's bars are hidden and the screen kept on, but a swipe from the edge shows them again and Android's
+own settings stay within reach: a wall, not a locked one. Updates then ask on the screen before they install.
+
+**Leaving the wall:** Settings on the wall (tap the background, then Settings) has *Leave the wall*: *A browser* opens
+one on the start page (the whole suite, its search box and bookmarks) and Home brings the wall back; *The tablet*
+gives the whole tablet for a while, its own home screen and every app, where Home stays on the tablet's side, until
+ioWall is opened from its apps or from Recents, or the tablet restarts. *Android settings* lets go of the tablet until
+Home is pressed, and *Give the tablet back* makes it an ordinary tablet again for good (the app can then be removed).
+A PIN set there is asked before each of these, and before signing out.
+
+## Build it
+
+Android Studio opens the folder as it is. From a shell, with a JDK 17 and the Android SDK (`ANDROID_HOME`):
+
+```sh
+cd iowall
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
+./gradlew testReleaseUnitTest  # the tests
+```
+
+A build made by hand is version `dev` and never updates itself. `.github/workflows/iowall.yml` builds every pull
+request that changes this folder and, on main, publishes the release the tablets update from; its builds are
+`1.<the workflow's run number>`. Every published build is signed with one key, kept in the repository's secrets
+(`tools/make-signing-key.sh` makes it): Android installs a build over another only when both are signed alike.
+
+| File | What |
+|---|---|
+| `MainActivity.kt` | the one screen: full screen, kept on, the night's brightness, the tick behind timers and updates |
+| `Kiosk.kt` | the device owner's rules: home screen, pinned, no lock screen, back after a restart |
+| `Prefs.kt` | what is kept across restarts |
+| `Api.kt` | HTTP to the start page with the tablet's app password |
+| `Feed.kt` | the start page's wall feed (`/api/wall/feed`) |
+| `WallModel.kt` | the feed every minute, the photos (`/api/wall/photo/<id>.jpg`), the views' data (`/api/trmnl/<screen>`, `/api/wall/days`, `/api/weather`, `/api/news/items`), the tablet's room (`/api/ha/rooms`), the taps |
+| `Alarms.kt` | timers, alarms, their sound |
+| `Voice.kt` | the wake word, the question, the answer (`/api/ha/assist/audio`) |
+| `TimerWords.kt` | "a timer for ten minutes" as seconds and a name (tested: `app/src/test`) |
+| `AlarmWords.kt` | "an alarm for seven on weekdays" as an hour, a minute and its days (tested: `app/src/test`) |
+| `Music.kt` | the Music Assistant player: SlimProto to the server, the stream played with ExoPlayer |
+| `Net.kt` | what is fetched from the internet itself: the rain map's tiles, a sleeve or a headline's photo |
+| `Updater.kt` | updates from the release `iowall-latest` |
+| `ui/` | the screens (Jetpack Compose), laid out for 1280 across as the firmware's are; `p()` brings each size to the tablet's screen |
+
+The server side is in the start page: `iostart/wall.py`, and `iostart/homeassistant` for the rooms.
+
+## The wake word
+
+"Hey Jarvis" is recognized by [openWakeWord](https://github.com/dscripka/openWakeWord)'s model of that name, run with
+LiteRT. The app does not carry the models: it fetches three files (about 4 MB) from that project's release the first
+time listening is turned on. They are licensed
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (not for commercial use).

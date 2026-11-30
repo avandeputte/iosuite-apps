@@ -1,6 +1,6 @@
 # iosuite-apps
 
-*The iPhone, iPad, Mac and Apple TV apps of the ioThing suite.*
+*The iPhone, iPad, Mac, Apple TV and Android apps of the ioThing suite.*
 
 Each app is a folder of this repository and builds on its own. The servers they talk to are in
 [iosuite](https://github.com/avandeputte/iosuite).
@@ -13,6 +13,7 @@ Each app is a folder of this repository and builds on its own. The servers they 
 | [`iostart/`](iostart/) | ioStart | iPhone, iPad: the bookmarks of the start page | [iostart](https://github.com/avandeputte/iosuite/tree/main/iostart) |
 | [`iorecipe/`](iorecipe/) | ioRecipe | iPhone, iPad: the family's recipes, to cook from | [iorecipe](https://github.com/avandeputte/iosuite/tree/main/iorecipe) |
 | [`iomoney/`](iomoney/) | ioMoney | iPhone, iPad: the household's accounts, spending and bills | [iomoney](https://github.com/avandeputte/iosuite/tree/main/iomoney) |
+| [`iowall/`](iowall/) | ioWall | Android tablets: the start page's wall, on a tablet that does nothing else | [iostart](https://github.com/avandeputte/iosuite/tree/main/iostart) |
 
 On the App Store:
 
@@ -25,7 +26,8 @@ On the App Store:
 
 ## Build
 
-Every app has a `project.yml` for [XcodeGen](https://github.com/yonaskolb/XcodeGen); its README has the schemes.
+Every Apple app has a `project.yml` for [XcodeGen](https://github.com/yonaskolb/XcodeGen); its README has the schemes.
+ioWall is a Gradle project (its README says how it is built and installed).
 
 ```sh
 git clone https://github.com/avandeputte/iosuite-apps && cd iosuite-apps/ionote

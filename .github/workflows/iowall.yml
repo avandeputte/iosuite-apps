@@ -1,0 +1,83 @@
+# ioWall, the wall display for Android tablets. On a pull request that changes its folder: does it still build (the APK
+# is kept with the run for a week, to try on a tablet). On main: the build is published as the release `iowall-latest`
+# (iowall.apk, version.txt), which is where the tablets update themselves from at night. The build's number is this
+# workflow's run number (version 1.<run>), so renaming the workflow would start the numbers again: don't.
+#
+# Every published build must be signed with the same key, or Android refuses to install it over the last one. The key
+# is in the repository's secrets (IOWALL_KEYSTORE: the keystore in base64, IOWALL_KEYSTORE_PASSWORD;
+# iowall/tools/make-signing-key.sh makes both). Without them a pull request still builds (signed with a throwaway key)
+# and main publishes nothing.
+name: iowall
+
+on:
+  pull_request:
+    paths: ["iowall/**", ".github/workflows/iowall.yml"]
+  push:
+    branches: [main]
+    paths: ["iowall/**", ".github/workflows/iowall.yml"]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: iowall
+
+concurrency:
+  group: iowall-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # the release, on main
+    env:
+      WALL_BUILD: ${{ github.run_number }}
+      HAS_KEY: ${{ secrets.IOWALL_KEYSTORE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: The signing key
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE: ${{ secrets.IOWALL_KEYSTORE }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/iowall.jks"
+          echo "WALL_KEYSTORE=$RUNNER_TEMP/iowall.jks" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          WALL_KEYSTORE_PASSWORD: ${{ secrets.IOWALL_KEYSTORE_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/iowall.apk
+          echo "1.$WALL_BUILD" > out/version.txt
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iowall-1.${{ github.run_number }}
+          path: iowall/out/
+          retention-days: 7
+      - name: Publish the release iowall-latest
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::Not published: the signing key is not in the repository's secrets (iowall/tools/make-signing-key.sh)."
+            exit 0
+          fi
+          notes="ioWall 1.$WALL_BUILD for Android tablets, built from ${GITHUB_SHA::7}. The tablets update themselves from here; to install it the first time see iowall/README.md."
+          if gh release view iowall-latest >/dev/null 2>&1; then
+            gh release upload iowall-latest out/iowall.apk out/version.txt --clobber
+            gh release edit iowall-latest --title "ioWall 1.$WALL_BUILD" --notes "$notes"
+          else
+            gh release create iowall-latest out/iowall.apk out/version.txt --title "ioWall 1.$WALL_BUILD" --notes "$notes" --latest=false
+          fi
