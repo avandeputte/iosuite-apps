@@ -211,7 +211,7 @@ fun SetupScreen(model: WallModel, activity: MainActivity) {
             }
             if (error.isNotEmpty()) Text(error, color = RED, fontSize = f(24))
             Text(if (Kiosk.isOwner(activity)) "This tablet is locked to the wall." else "This tablet is not locked to the wall yet: see the README (device owner).",
-                color = Color(0xFF7C8594), fontSize = f(18))
+                color = DIM, fontSize = f(22))
         }
     }
 }

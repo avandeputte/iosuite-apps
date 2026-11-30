@@ -17,7 +17,8 @@
         android:theme="@style/Wall"
         android:usesCleartextTraffic="true">
 
-        <!-- The wall, and the tablet's home screen: Home always comes back here. -->
+        <!-- The wall, and the tablet's home screen: Home always comes back here. It takes the screen as it is (no fixed
+             orientation, resizable): Android letterboxes an app on a large screen that asks for anything else. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize|uiMode|density"
@@ -25,8 +26,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:lockTaskMode="if_whitelisted"
-            android:resizeableActivity="false"
-            android:screenOrientation="sensorLandscape"
             android:stateNotNeeded="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
