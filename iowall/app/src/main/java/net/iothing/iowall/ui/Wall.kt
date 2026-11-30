@@ -102,6 +102,7 @@ sealed interface Open {
     data object Settings : Open
     data object Room : Open
     data class Article(val item: JSONObject) : Open
+    data class Web(val address: String, val from: JSONObject) : Open
 }
 
 private const val BACK_AFTER_MS = 180_000L   // a view left alone this long: the wall again
@@ -258,7 +259,9 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
             Open.AlarmList -> AlarmsPanel(close)
             Open.Settings -> SettingsPanel(model, activity, available, onViews = { viewsOff = Prefs.viewsOff }, onRoom = { open = Open.Room }, onClose = close)
             Open.Room -> RoomPanel(model, close)
-            is Open.Article -> ArticlePanel(model, o.item, close)
+            is Open.Article -> ArticlePanel(model, o.item, onRead = { open = Open.Web(it, o.item) }, onClose = close)
+            // the article's own page; closing it goes back to the article it was opened from
+            is Open.Web -> WebPanel(o.address) { open = Open.Article(o.from) }
         }
     }
 }

@@ -158,7 +158,7 @@ fun NewsView(model: WallModel, now: ZonedDateTime, open: (Open) -> Unit) {
 
 /** An article to read on the wall, as far as its feed gives it, and a code to go on with it on a phone. */
 @Composable
-fun ArticlePanel(model: WallModel, item: JSONObject, onClose: () -> Unit) {
+fun ArticlePanel(model: WallModel, item: JSONObject, onRead: (String) -> Unit, onClose: () -> Unit) {
     val id = item.optString("id")
     // the feed's text, as words: what the start page keeps is cleaned HTML, shown here without its pictures and links
     val text by produceState(item.str("text"), id) {
@@ -184,9 +184,13 @@ fun ArticlePanel(model: WallModel, item: JSONObject, onClose: () -> Unit) {
         if (link.startsWith("http")) {
             Row(Modifier.padding(top = p(8)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(24))) {
                 Qr(link, 170)
-                Column(verticalArrangement = Arrangement.spacedBy(p(6))) {
-                    Line("The whole article, on your phone", 26)
+                Column(verticalArrangement = Arrangement.spacedBy(p(10))) {
+                    Line("The whole article", 26)
                     Line(link.substringAfter("://").substringBefore('/'), 22, DIM)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(14))) {
+                        Btn("Read it here", on = true) { onRead(link) }
+                        Line("or scan the code for your phone", 22, DIM)
+                    }
                 }
             }
         }

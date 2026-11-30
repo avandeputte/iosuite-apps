@@ -41,7 +41,9 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions),
   which the tablet fetches itself: they learn roughly where it is, and nothing else).
 - **Headlines:** the newest articles of the feeds followed on the start page's Feeds page, the newest one large; a
-  tap opens one to read, with a code to go on with it on a phone. Nothing is marked read from the wall.
+  tap opens one to read, and *Read it here* opens the article's own page on the wall, where its links can be
+  followed (a page to read, not a browser: no address to type, only web links, nothing downloaded); or a code takes it
+  along on a phone. Nothing is marked read from the wall.
 - **A photo frame:** left alone for ten minutes (Settings: how long, or never) the wall shows the photo by itself,
   with a small clock; a touch brings the wall back. Not while a timer runs or the house has something to say.
 - **Touch:** tap an event for its details and who it is for, tick a task done, tap a Home Assistant tile to switch it,
