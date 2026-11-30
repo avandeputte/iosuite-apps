@@ -275,8 +275,8 @@ object Music {
                 volume = if (gain in 1..65536) gain / 65536f else if (gain > 65536) 1f else (old.coerceIn(0, 128) / 128f).let { if (gain == 0) 0f else it }
                 main.post { applyVolume() }
             }
-            "aude" -> if (body.size >= 2) {   // the output on or off (the player "powered")
-                powered = body[1].toInt() != 0
+            "aude" -> if (body.isNotEmpty()) {   // the output on or off (the player "powered"): the first of its two switches
+                powered = body[0].toInt() != 0
                 main.post { applyVolume() }
             }
             "setd" -> if (body.isNotEmpty() && body[0].toInt() == 0) {
@@ -314,6 +314,7 @@ object Music {
                     flags and 0x20 != 0 && named != null -> "https://$named$path"
                     else -> "http://$address:$port$path"
                 }
+                powered = true   // a stream to play is the output wanted on, whatever was said before
                 stat("STMc")
                 main.post { play(url, auto == '1' || auto == '3') }
             }
