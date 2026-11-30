@@ -45,9 +45,9 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   day.
 - **The weather in full:** now, with what it feels like, the wind, humidity, UV, the air and the sun's hours; the
   next twelve hours as a line with the chance of rain; five days with how far each goes; the warnings in force; and
-  the rain of the last hour as a moving map (radar from [RainViewer](https://www.rainviewer.com/) over a map
-  © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions),
-  which the tablet fetches itself: they learn roughly where it is, and nothing else).
+  the rain of the last hour as a moving map (radar from [RainViewer](https://www.rainviewer.com/) over the map
+  of © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, darkened on the tablet and kept there
+  for a month; the tablet fetches both itself: they learn roughly where it is, and nothing else).
 - **Headlines:** the newest articles of the feeds followed on the start page's Feeds page, the newest one large; a
   tap opens one to read, and *Read it here* opens the article's own page on the wall, where its links can be
   followed (a page to read, not a browser: no address to type, only web links, nothing downloaded); or a code takes it

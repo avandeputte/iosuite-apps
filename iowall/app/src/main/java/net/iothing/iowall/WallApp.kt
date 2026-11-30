@@ -8,5 +8,6 @@ class WallApp : Application() {
         super.onCreate()
         Prefs.init(this)
         Alarms.init(this)
+        Net.kept = java.io.File(filesDir, "kept")
     }
 }

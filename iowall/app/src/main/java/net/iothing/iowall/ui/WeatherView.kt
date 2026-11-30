@@ -252,7 +252,7 @@ private fun RainCard(r: Radar) {
             Line("Rain  ·  ${timeText(r.times.getOrElse(at) { 0L })}", 18)
             r.frames.indices.forEach { n -> Box(Modifier.size(p(6)).clip(CircleShape).background(if (n == at) TEXT else Color(0x66FFFFFF))) }
         }
-        Text("© OpenStreetMap contributors © CARTO · RainViewer", Modifier.align(Alignment.BottomEnd).background(Color(0x99000000)).padding(horizontal = p(8), vertical = p(2)),
+        Text("© OpenStreetMap contributors · RainViewer", Modifier.align(Alignment.BottomEnd).background(Color(0x99000000)).padding(horizontal = p(8), vertical = p(2)),
             color = DIM, fontSize = f(11), lineHeight = f(14), maxLines = 1)
     }
 }

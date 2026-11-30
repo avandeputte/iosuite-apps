@@ -102,11 +102,14 @@ fun NewsView(model: WallModel, now: ZonedDateTime, open: (Open) -> Unit) {
     val news by model.news.collectAsStateWithLifecycle()
     val why by model.newsWhy.collectAsStateWithLifecycle()
     ViewFrame("Headlines", now) {
-        val lead = news.firstOrNull() ?: return@ViewFrame Message(why.ifEmpty { "Asking the start page…" })
+        if (news.isEmpty()) return@ViewFrame Message(why.ifEmpty { "Asking the start page…" })
+        // the large one is the newest that has a picture to fill its card with, among the first few; else the newest
+        val lead = news.take(6).firstOrNull { it.str("image").isNotEmpty() } ?: news.first()
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(24))) {
             // the newest, large
             Box(Modifier.weight(1.1f).fillMaxHeight().clip(RoundedCornerShape(p(22))).background(Color(0x73000000)).clickable { open(Open.Article(lead)) }) {
-                picture(model, lead.str("image"))?.let {
+                val shot = picture(model, lead.str("image"))
+                shot?.let {
                     if (it.width >= SMALL) Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else {
                         val (w, h) = fitted(it, 520, 250)
@@ -114,21 +117,25 @@ fun NewsView(model: WallModel, now: ZonedDateTime, open: (Open) -> Unit) {
                             contentScale = ContentScale.Crop)
                     }
                 }
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF2000000))))
-                    .padding(horizontal = p(24)).padding(top = p(70), bottom = p(20)), verticalArrangement = Arrangement.spacedBy(p(8))) {
+                // with no picture (the feed gave none, or it did not come) the words have the card: larger, from the top
+                val bare = shot == null
+                Column(Modifier.align(if (bare) Alignment.TopStart else Alignment.BottomStart).fillMaxWidth()
+                    .then(if (bare) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color(0xF2000000)))))
+                    .padding(horizontal = p(if (bare) 30 else 24)).padding(top = p(if (bare) 30 else 70), bottom = p(20)),
+                    verticalArrangement = Arrangement.spacedBy(p(if (bare) 14 else 8))) {
                     Line(from(lead), 20, DIM)
-                    Text(headline(lead), color = TEXT, fontSize = f(38), lineHeight = f(46), fontWeight = FontWeight.SemiBold, maxLines = 3,
-                        overflow = TextOverflow.Ellipsis)
+                    Text(headline(lead), color = TEXT, fontSize = f(if (bare) 46 else 38), lineHeight = f(if (bare) 56 else 46), fontWeight = FontWeight.SemiBold,
+                        maxLines = if (bare) 5 else 3, overflow = TextOverflow.Ellipsis)
                     if (lead.str("text").isNotEmpty()) {
-                        Text(lead.str("text"), color = DIM, fontSize = f(22), lineHeight = f(30), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(lead.str("text"), color = DIM, fontSize = f(if (bare) 26 else 22), lineHeight = f(if (bare) 36 else 30), maxLines = if (bare) 8 else 3,
+                            overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
             // the others, down the side; the list fades out at the bottom, which says there is more under it
             LazyColumn(Modifier.weight(1f).fillMaxHeight().fadeBottom(),
                 contentPadding = PaddingValues(bottom = p(56)), verticalArrangement = Arrangement.spacedBy(p(10))) {
-                items(news.drop(1), key = { it.optString("id") }) { x ->
+                items(news.filter { it !== lead }, key = { it.optString("id") }) { x ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p(16))).background(Color(0x73000000)).clickable { open(Open.Article(x)) }
                         .padding(p(10)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(14))) {
                         val address = x.str("image")

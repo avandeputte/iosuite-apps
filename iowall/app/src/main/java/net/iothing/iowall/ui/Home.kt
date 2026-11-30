@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Lightbulb
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Thermostat
@@ -94,6 +97,8 @@ private val LIT = setOf("light", "switch", "fan", "input_boolean", "humidifier",
 
 private val GONE = setOf("unavailable", "missing", "unknown")
 
+private const val TILE_LOW = 156     // a tile's height in a full room
+private const val TILE_HIGH = 310    // and in a room of a few things
 private val TILE = Color(0xB3141C28)
 private val TILE_ON = Color(0xF0FFD36B)
 internal val INK = Color(0xFF1B1B1B)
@@ -128,7 +133,8 @@ internal fun iconOf(domain: String, kind: String): ImageVector = when (domain) {
     "person", "device_tracker" -> Icons.Filled.Person
     "humidifier" -> Icons.Filled.WaterDrop
     "water_heater" -> Icons.Filled.Thermostat
-    "select", "input_select", "number", "input_number" -> Icons.Filled.Tune
+    "select", "input_select" -> Icons.Filled.Checklist
+    "number", "input_number" -> Icons.Filled.Speed
     "weather" -> Icons.Filled.Cloud
     else -> when (kind) {
         "temperature" -> Icons.Filled.Thermostat
@@ -177,17 +183,24 @@ private fun RoomBody(model: WallModel, r: JSONObject, why: String, open: (Open) 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(28))) {
         if (player != null) PlayerCard(model, player, room, Modifier.width(p(380)).fillMaxHeight()) { open(Open.Thing(player.optString("id"))) }
         val scroll = rememberScrollState()
-        Column(Modifier.weight(1f).fillMaxHeight().then(if (scroll.canScrollForward) Modifier.fadeBottom(0.9f) else Modifier).verticalScroll(scroll),
-            verticalArrangement = Arrangement.spacedBy(p(12))) {
-            if (why.isNotEmpty()) Line(why, 22, RED)
-            // four across, three beside what plays
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            // four across, three beside what plays; a room of a few things has them as tall as the screen lets them
+            // be (two rows fill it), and a room of many has small ones and scrolls
+            val across = if (player != null) 3 else 4
             val width = if (player != null) 249 else 285
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(p(14)), verticalArrangement = Arrangement.spacedBy(p(14))) {
-                rest.forEach {
-                    val id = it.optString("id")
-                    // more than the tile shows: what the thing itself takes, or what else its device has
-                    val more = hasMore(it) || (it.optString("device").isNotEmpty() && (devices[it.optString("device")] ?: 0) > 1)
-                    key(id) { Tile(model, it, room, width, more) { open(Open.Thing(id)) } }
+            val rows = (rest.size + across - 1) / across
+            val room4 = maxHeight.value / LocalUnit.current - (if (why.isNotEmpty()) 40 else 0)
+            val height = ((room4 - (rows - 1) * 14) / rows.coerceAtLeast(1)).toInt().coerceIn(TILE_LOW, TILE_HIGH)
+            Column(Modifier.fillMaxSize().then(if (scroll.canScrollForward) Modifier.fadeBottom(0.9f) else Modifier).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(p(12))) {
+                if (why.isNotEmpty()) Line(why, 22, RED)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(p(14)), verticalArrangement = Arrangement.spacedBy(p(14))) {
+                    rest.forEach {
+                        val id = it.optString("id")
+                        // more than the tile shows: what the thing itself takes, or what else its device has
+                        val more = hasMore(it) || (it.optString("device").isNotEmpty() && (devices[it.optString("device")] ?: 0) > 1)
+                        key(id) { Tile(model, it, room, width, height, more) { open(Open.Thing(id)) } }
+                    }
                 }
             }
         }
@@ -233,7 +246,8 @@ internal fun Mini(text: String, dark: Boolean, modifier: Modifier = Modifier, on
 /** One thing of the room: its name, how it is, and what a finger can do to it. A tap switches it; what has nothing to
  *  switch (a thermostat, a blind, a choice) opens whole instead, as does the corner of a tile that has [more] to it. */
 @Composable
-private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int, more: Boolean, onOpen: () -> Unit) {
+private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int, height: Int, more: Boolean, onOpen: () -> Unit) {
+    val big = height >= 220   // room for a larger hand: the name on two lines, the state larger
     val id = it.optString("id")
     val domain = it.optString("domain")
     val isOn = it.has("on") && !it.isNull("on") && it.optBoolean("on")
@@ -253,26 +267,30 @@ private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int, mor
     val fan = it.optJSONObject("fan")
     val opens = domain in OPENS
     Column(
-        Modifier.width(p(width)).height(p(156)).clip(RoundedCornerShape(p(18))).background(if (lit) TILE_ON else TILE)
+        Modifier.width(p(width)).height(p(height)).clip(RoundedCornerShape(p(if (big) 22 else 18))).background(if (lit) TILE_ON else TILE)
             .clickable(enabled = (may && !opens) || (more && !gone)) {
                 if (!may || opens) onOpen()
                 else {
                     model.thingAct(id, "toggle")
                     if (domain in RUN_ONCE) model.toast.value = name
                 }
-            }.padding(horizontal = p(16), vertical = p(12)),
+            }.padding(horizontal = p(if (big) 20 else 16), vertical = p(if (big) 16 else 12)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
-            Icon(iconOf(domain, it.str("class")), null, Modifier.size(p(30)), tint = if (lit) INK else if (isOn) SUNNY else DIM)
+        Row(verticalAlignment = if (big) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
+            Icon(iconOf(domain, it.str("class")), null, Modifier.size(p(if (big) 44 else 30)), tint = if (lit) INK else if (isOn) SUNNY else DIM)
             // a tile with nothing to set under its name has room for a name of two lines ("Air quality monitor carbon dioxide")
             val set = may && ((domain == "light" && light?.optBoolean("dims") == true) || climate != null || cover != null || fan?.optBoolean("canSpeed") == true)
-            Text(name, Modifier.weight(1f), color = if (gone) DIM else main, fontSize = f(24), lineHeight = f(28), fontWeight = FontWeight.SemiBold,
+            if (!big) Text(name, Modifier.weight(1f), color = if (gone) DIM else main, fontSize = f(24), lineHeight = f(28), fontWeight = FontWeight.SemiBold,
                 maxLines = if (set) 1 else 2, overflow = TextOverflow.Ellipsis)
+            else Box(Modifier.weight(1f))
             // the whole of it: its modes, its settings, what else its device has
-            if (more && !gone) Icon(Icons.Filled.Tune, "All of it", Modifier.size(p(40)).clip(CircleShape).clickable(onClick = onOpen).padding(p(5)),
+            if (more && !gone) Icon(Icons.Filled.Tune, "All of it", Modifier.size(p(if (big) 48 else 40)).clip(CircleShape).clickable(onClick = onOpen).padding(p(5)),
                 tint = if (lit) INK else DIM)
         }
-        Line(it.str("text"), 22, second, Modifier.padding(top = p(4)))
+        // a tall tile has its name under its icon, whole
+        if (big) Text(name, Modifier.padding(top = p(10)), color = if (gone) DIM else main, fontSize = f(28), lineHeight = f(33), fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Line(it.str("text"), if (big) 25 else 22, second, Modifier.padding(top = p(4)))
         Box(Modifier.weight(1f))
         when {
             !may -> {}

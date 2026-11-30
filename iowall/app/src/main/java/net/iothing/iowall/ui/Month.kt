@@ -145,8 +145,9 @@ fun CalendarView(model: WallModel, feed: Feed?, now: ZonedDateTime, open: (Open)
                         out
                     }
                     val scroll = rememberScrollState()
-                    Column(Modifier.fillMaxWidth().weight(1f).padding(top = p(10)).then(if (scroll.canScrollForward) Modifier.fadeBottom(0.86f) else Modifier)
-                        .verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(p(6))) {
+                    // what is under the edge fades out well before it, so that a line cut by the edge reads as "more below"
+                    Column(Modifier.fillMaxWidth().weight(1f).padding(top = p(10)).then(if (scroll.canScrollForward) Modifier.fadeBottom(0.72f) else Modifier)
+                        .verticalScroll(scroll).padding(bottom = p(28)), verticalArrangement = Arrangement.spacedBy(p(6))) {
                         if (events.isEmpty()) Line(if (picked == today) "Nothing more today" else "Nothing on", 24, DIM, Modifier.padding(top = p(8)))
                         events.forEach { ev -> DayEvent(ev) { open(Open.Event(ev)) } }
                         if (next.isNotEmpty()) {
@@ -185,9 +186,11 @@ private fun DayCell(day: LocalDate, events: List<WallEvent>, inMonth: Boolean, t
                 // whose it is comes first, where the eye looks for it; an event of nobody's has its calendar's colour
                 if (ev.who.isEmpty()) Box(Modifier.width(p(4)).height(p(17)).clip(RoundedCornerShape(50)).background(ev.color?.let { Color(it) } ?: ACCENT))
                 else ev.who.take(2).forEach { Initial(it) }
-                // a day with one event alone has room for its words on two lines
+                // a day with one event alone has room for its words on two lines, when they are short words: a long one
+                // would be broken in its middle, and reads better cut at the end of one line
+                val two = events.size == 1 && lines >= 3 && ev.title.trim().split(' ').let { w -> w.size > 1 && w.all { it.length <= 8 } }
                 Text(ev.title, Modifier.weight(1f), color = if (inMonth) TEXT else DIM, fontSize = f(18), lineHeight = f(22),
-                    maxLines = if (events.size == 1 && lines >= 3) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    maxLines = if (two) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (events.size > show) Line("+${events.size - show} more", 15, DIM)
