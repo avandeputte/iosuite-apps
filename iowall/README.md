@@ -52,7 +52,7 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   tap opens one to read, and *Read it here* opens the article's own page on the wall, where its links can be
   followed (a page to read, not a browser: no address to type, only web links, nothing downloaded); or a code takes it
   along on a phone. Nothing is marked read from the wall.
-- **A photo frame:** left alone for ten minutes (Settings: how long, or never) the wall shows the photo by itself,
+- **A photo frame,** if you want one (Settings › Photo frame: On or Off, and after how long): left alone for ten minutes the wall shows the photo by itself,
   with a small clock; a touch brings the wall back. Not while a timer runs or the house has something to say.
 - **Touch:** tap an event for its details and who it is for, tick a task done, tap a Home Assistant tile to switch it,
   tap the background for the bar and again for the next photo. The bar adds a task or an event, makes the photo a

@@ -304,11 +304,19 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
         SetRow("This tablet's room", room?.str("name").orEmpty().ifEmpty { if (Prefs.room.isEmpty()) "None yet. The Home view shows what Home Assistant has in the room." else "" }) {
             Btn(if (Prefs.room.isEmpty()) "Choose" else "Change") { onRoom() }
         }
-        SetRow("Photo frame", "The wall left alone this long shows the photo by itself, with a small clock; a touch brings the wall back.") {
-            val steps = listOf(0, 2, 5, 10, 20, 30, 60)
-            val at = steps.indexOf(Prefs.frameAfter).coerceAtLeast(0)
-            Stepper(if (steps[at] == 0) "Never" else "${steps[at]} min", { Prefs.frameAfter = steps[(at - 1).coerceAtLeast(0)]; changed() },
-                { Prefs.frameAfter = steps[(at + 1).coerceAtMost(steps.size - 1)]; changed() })
+        // off, or on after so many minutes: a switch of its own, so that turning it off is not a matter of finding "Never"
+        val frame = Prefs.frameAfter
+        SetRow("Photo frame", if (frame > 0) "The wall left alone for $frame minutes shows the photo by itself, with a small clock; a touch brings the wall back."
+            else "Off. The wall stays as it is, however long it is left alone.") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
+                if (frame > 0) {
+                    val steps = listOf(2, 5, 10, 20, 30, 60)
+                    val at = steps.indexOf(frame).coerceAtLeast(0)
+                    Stepper("${steps[at]} min", { Prefs.frameAfter = steps[(at - 1).coerceAtLeast(0)]; changed() },
+                        { Prefs.frameAfter = steps[(at + 1).coerceAtMost(steps.size - 1)]; changed() })
+                }
+                Btn(if (frame > 0) "On" else "Off", on = frame > 0) { Prefs.frameAfter = if (frame > 0) 0 else 10; changed() }
+            }
         }
         SetRow("Music Assistant player", music.let { Music.status() }) {
             Btn(if (Prefs.music) "On" else "Off", on = Prefs.music) {
