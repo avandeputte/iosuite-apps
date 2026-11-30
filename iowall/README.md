@@ -14,10 +14,10 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
 - **Whose each event is:** a wall in the living room is everyone's, so an event carries a badge, in their colour, for
   each member of the family it is for: the ones it is tagged with in ioCalendar, or, on a calendar of the person the
   tablet is signed in as, that person.
-- **Views a swipe away,** each on the whole screen: the tablet's room, the month, today's tasks to tick off, health
-  (steps, rings, sleep), the papers to renew, the weather and the headlines. A view is there when the person signed
-  in may see its app; Settings chooses which are swiped to; a view left alone for three minutes goes back to the
-  wall. Money is never on the wall: it is read by whoever walks by.
+- **Views a swipe away,** each on the whole screen: the tablet's room, the month, today's tasks to tick off, the papers to
+  renew, the weather and the headlines. A view is there when the person signed in may see its app; Settings chooses
+  which are swiped to; a view left alone for three minutes goes back to the wall. Money and health are never on the
+  wall, not even as views to switch on: it is read by whoever walks by.
 - **The tablet's room:** what Home Assistant has in the room the tablet hangs in, as tiles: a light with its
   brightness, a switch, the thermostat with − and +, a blind to open, stop and close, sensors to read. The rooms are
   Home Assistant's own areas, so there is nothing to keep twice: pick the tablet's room (Home › Room) and it shows

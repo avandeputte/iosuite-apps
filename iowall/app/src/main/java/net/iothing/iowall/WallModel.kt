@@ -32,12 +32,13 @@ data class Shown(val photo: Photo, val image: ImageBitmap, val favorite: Boolean
                  val top: Float = 0.5f, val bottom: Float = 0.5f)
 
 /** The views beside the wall (the start page's TRMNL screens), in their order, as the firmware's ui_views.c, but for
- *  money: a wall is read by whoever walks by, so the household's bills and accounts are never on it. */
+ *  money and health: a wall is read by whoever walks by, so the household's bills and accounts and a person's steps,
+ *  sleep and medicines are never on it, not even as a view to switch on. */
 data class ViewKind(val key: String, val name: String)
 
 val VIEW_KINDS = listOf(
-    ViewKind("home", "Home"), ViewKind("calendar", "Calendar"), ViewKind("tasks", "Tasks"), ViewKind("health", "Health"),
-    ViewKind("docs", "Documents"), ViewKind("weather", "Weather"), ViewKind("news", "Headlines"),
+    ViewKind("home", "Home"), ViewKind("calendar", "Calendar"), ViewKind("tasks", "Tasks"), ViewKind("docs", "Documents"),
+    ViewKind("weather", "Weather"), ViewKind("news", "Headlines"),
 )
 
 /** How many days a month's grid has: six weeks. */

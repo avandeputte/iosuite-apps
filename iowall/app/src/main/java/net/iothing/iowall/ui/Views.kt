@@ -1,6 +1,5 @@
 package net.iothing.iowall.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,9 +41,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /* The views beside the wall, a swipe away, each over the wall's photo, darkened, and each using the whole screen: the
- * tablet's room (Home.kt), the month (Month.kt), today's tasks, health, the papers to renew, the weather with its rain
- * map (WeatherView.kt) and the headlines (News.kt). Not money: see VIEW_KINDS. Tasks, health and documents are the
- * start page's TRMNL screens (/api/trmnl/<screen>: the same data, already worded, as the person the tablet is signed
+ * tablet's room (Home.kt), the month (Month.kt), today's tasks, the papers to renew, the weather with its rain
+ * map (WeatherView.kt) and the headlines (News.kt). Not money and not health: see VIEW_KINDS. Tasks and documents are
+ * the start page's TRMNL screens (/api/trmnl/<screen>: the same data, already worded, as the person the tablet is signed
  * in as), as the firmware's ui_views.c draws them. */
 
 private fun JSONObject.list(k: String): List<JSONObject> = optJSONArray(k).objects()
@@ -88,7 +82,6 @@ fun ViewPage(model: WallModel, key: String, now: ZonedDateTime, feed: Feed?, ope
         else -> ViewFrame(VIEW_KINDS.firstOrNull { it.key == key }?.name ?: key, now) {
             when {
                 d == null -> Message(whys[key] ?: "Asking the start page…")
-                key == "health" -> HealthView(d)
                 key == "docs" -> DocsView(d)
             }
         }
@@ -162,73 +155,6 @@ private fun TasksView(model: WallModel, feed: Feed?, d: JSONObject?, now: ZonedD
                 if (feed.overdue > 0) Line("${feed.overdue} late", 28, RED)
                 if (tasks.isNotEmpty() && left == 0) Line("All done", 28, SUNNY)
                 if (feed.can.addTask) Btn("Add a task") { open(Open.Add(null, false)) }
-            }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ health: steps, rings, sleep, the week
-
-private val RINGS = listOf(Color(0xFFFF4F79), Color(0xFFA4E84A), Color(0xFF45D6E0))
-
-@Composable
-private fun HealthView(d: JSONObject) {
-    val rings = d.list("rings")
-    val week = d.list("week")
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(28))) {
-        Sheet(Modifier.weight(1f).fillMaxHeight()) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                Text(d.str("steps"), color = TEXT, fontSize = f(120), fontWeight = FontWeight.Light, lineHeight = f(124), maxLines = 1)
-                Line("steps today", 28, DIM)
-                if (d.str("sleep").isNotEmpty()) {
-                    Gap(36)
-                    Text(d.str("sleep"), color = TEXT, fontSize = f(64), fontWeight = FontWeight.Light, lineHeight = f(70), maxLines = 1)
-                    Line(if (d.str("in_bed").isNotEmpty()) "asleep, ${d.str("in_bed")} in bed" else "asleep", 26, DIM)
-                }
-            }
-        }
-        if (rings.isNotEmpty()) {
-            Sheet(Modifier.weight(1f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
-                    rings.forEachIndexed { i, x ->
-                        val c = RINGS[i % 3]
-                        val pct = x.optInt("pct").coerceIn(0, 100)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(24))) {
-                            Canvas(Modifier.size(p(124))) {
-                                val w = size.minDimension * 0.14f
-                                val inset = Offset(w / 2, w / 2)
-                                val box = Size(size.width - w, size.height - w)
-                                drawArc(c.copy(alpha = 0.25f), 0f, 360f, false, inset, box, style = Stroke(w))
-                                drawArc(c, -90f, 3.6f * pct, false, inset, box, style = Stroke(w, cap = StrokeCap.Round))
-                            }
-                            Column {
-                                Line(x.str("name"), 24, DIM)
-                                val goal = x.str("goal")
-                                Line("${x.str("value")}${if (goal.isNotEmpty()) " / $goal" else ""} ${x.str("unit")}", 32)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (week.isNotEmpty()) {
-            Sheet(Modifier.weight(1.2f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize()) {
-                    Head("STEPS THIS WEEK")
-                    Row(Modifier.fillMaxWidth().weight(1f).padding(top = p(14)), horizontalArrangement = Arrangement.SpaceBetween) {
-                        week.forEach { x ->
-                            val pct = x.optInt("pct").coerceIn(0, 100)
-                            Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
-                                    Box(Modifier.width(p(40)).fillMaxHeight((pct / 100f).coerceAtLeast(0.02f)).clip(RoundedCornerShape(p(10)))
-                                        .background(if (pct >= 100) RINGS[1] else Color(0xB3FFFFFF)))
-                                }
-                                Line(x.str("day"), 22, DIM, Modifier.padding(top = p(8)))
-                            }
-                        }
-                    }
-                    if (d.str("average").isNotEmpty()) Line("${d.str("average")} a day on average", 24, DIM, Modifier.padding(top = p(12)))
-                }
             }
         }
     }
