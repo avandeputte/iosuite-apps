@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,16 +37,22 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import net.iothing.iowall.Prefs
+import net.iothing.iowall.Who
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -65,7 +72,7 @@ val LocalUnit = compositionLocalOf { 1f }   // dp per design pixel
 @Composable fun f(n: Int): TextUnit = with(LocalDensity.current) { (n * LocalUnit.current).dp.toSp() }
 
 val TEXT = Color.White
-val DIM = Color(0xFFC3C7CF)
+val DIM = Color(0xFFD0D5DE)
 val RED = Color(0xFFFF7A6E)
 val SUNNY = Color(0xFFFFD36B)
 val RAINY = Color(0xFF9FD0FF)
@@ -73,17 +80,21 @@ val CARD = Color(0xFF1B2533)
 val CARD2 = Color(0xFF263345)
 val ACCENT = Color(0xFF5B9DFF)
 
+/** A soft dark edge around the wall's text, so it reads over whatever the photo has behind it. */
+val SHADE = Shadow(Color(0xB3000000), Offset(0f, 1f), 8f)
+
 /** One line, cut with "…". */
 @Composable
-fun Line(text: String, size: Int, color: Color = TEXT, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Normal) {
+fun Line(text: String, size: Int, color: Color = TEXT, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Normal,
+         align: TextAlign? = null) {
     Text(text, modifier, color = color, fontSize = f(size), fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        lineHeight = f(size + size / 4))
+        lineHeight = f(size + size / 4), textAlign = align, style = TextStyle(shadow = SHADE))
 }
 
 @Composable
 fun Head(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.padding(top = p(8), bottom = p(2)), color = DIM, fontSize = f(20), fontWeight = FontWeight.Bold,
-        letterSpacing = f(2), maxLines = 1)
+        letterSpacing = f(2), maxLines = 1, style = TextStyle(shadow = SHADE))
 }
 
 // ------------------------------------------------------------------ words for times and days
@@ -116,8 +127,30 @@ fun dayHead(date: String): String {
 
 fun tempText(t: Int?): String = if (t == null) "–" else "$t°"
 
+/** "Pittsburgh" of "Pittsburgh, Pennsylvania, United States". */
+fun town(place: String): String = place.substringBefore(',').trim()
+
 /** The place without what follows " - " (a branch, a town). */
 fun shortPlace(place: String): String = place.indexOf(" - ").let { if (it > 0) place.substring(0, it) else place }
+
+// ------------------------------------------------------------------ who an event is for
+
+/** A badge for each member of the family an event is for, in their colour: the name while they are few, the initial
+ *  from four on. A wall in the living room is everyone's: "PTO" alone does not say whose. */
+@Composable
+fun Badges(who: List<Who>, size: Int = 18) {
+    if (who.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(p(6)), verticalAlignment = Alignment.CenterVertically) {
+        who.take(6).forEach { w ->
+            val c = w.color?.let { Color(it) } ?: ACCENT
+            val dark = (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue) > 0.6f
+            val name = w.name.trim().substringBefore(' ')
+            Text(if (who.size > 3) name.take(1).uppercase() else name,
+                Modifier.clip(RoundedCornerShape(50)).background(c).padding(horizontal = p(size * 0.55f), vertical = p(size * 0.12f)),
+                color = if (dark) Color(0xFF14181F) else Color.White, fontSize = f(size), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
 
 // ------------------------------------------------------------------ the weather's pictures
 
@@ -180,8 +213,19 @@ fun Panel(title: String, onClose: () -> Unit, width: Int = 760, content: @Compos
                 Line(title, 36, modifier = Modifier.weight(1f), weight = FontWeight.SemiBold)
                 Icon(Icons.Filled.Close, "Close", Modifier.size(p(52)).clip(RoundedCornerShape(50)).clickable(onClick = onClose).padding(p(8)), tint = DIM)
             }
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(top = p(12)),
-                verticalArrangement = Arrangement.spacedBy(p(12)), content = content)
+            // what scrolls fades out at an edge that has more beyond it
+            val scroll = rememberScrollState()
+            Box(Modifier.fillMaxWidth().weight(1f).padding(top = p(8))) {
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(vertical = p(8)),
+                    verticalArrangement = Arrangement.spacedBy(p(12)), content = content)
+                if (scroll.canScrollBackward) {
+                    Box(Modifier.fillMaxWidth().height(p(36)).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(CARD, Color.Transparent))))
+                }
+                if (scroll.canScrollForward) {
+                    Box(Modifier.fillMaxWidth().height(p(56)).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, CARD))),
+                        contentAlignment = Alignment.BottomCenter) { Line("⌄", 30, DIM) }
+                }
+            }
         }
     }
 }
@@ -213,7 +257,7 @@ fun SetRow(name: String, note: String = "", right: @Composable () -> Unit) {
 fun Stepper(text: String, onLess: () -> Unit, onMore: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
         Btn("−", onClick = onLess)
-        Line(text, 26, modifier = Modifier.width(p(120)).padding(horizontal = p(4)))
+        Line(text, 26, modifier = Modifier.width(p(120)), align = TextAlign.Center)
         Btn("+", onClick = onMore)
     }
 }

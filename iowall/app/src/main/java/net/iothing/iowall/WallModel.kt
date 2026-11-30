@@ -1,7 +1,9 @@
 package net.iothing.iowall
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -24,7 +26,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** The photo on screen and what it is. */
-data class Shown(val photo: Photo, val image: ImageBitmap, val favorite: Boolean = false)
+data class Shown(val photo: Photo, val image: ImageBitmap, val favorite: Boolean = false,
+                 /** How bright the photo is behind the text, 0…1: its top third and its lower half. */
+                 val top: Float = 0.5f, val bottom: Float = 0.5f)
 
 /** The views beside the wall (the start page's TRMNL screens), in their order, as the firmware's ui_views.c, but for
  *  money: a wall is read by whoever walks by, so the household's bills and accounts are never on it. */
@@ -193,9 +197,9 @@ class WallModel(app: Application) : AndroidViewModel(app) {
             while (tries < list.size) {
                 photoIndex = (photoIndex + 1) % list.size
                 val p = list[photoIndex]
-                val img = withContext(Dispatchers.IO) { fetchPhoto(p) }
-                if (img != null) {
-                    _photo.value = Shown(p, img)
+                val got = withContext(Dispatchers.IO) { fetchPhoto(p) }
+                if (got != null) {
+                    _photo.value = got
                     break
                 }
                 tries++  // a photo that failed is skipped at once
@@ -207,13 +211,36 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun fetchPhoto(p: Photo): ImageBitmap? {
+    private fun fetchPhoto(p: Photo): Shown? {
         val w = screenW.coerceIn(64, 1920)
         val h = screenH.coerceIn(64, 1200)
         val r = Api.get("/api/wall/photo/${p.id}.jpg?w=$w&h=$h")
         val b = r.body ?: return null
         if (r.status != 200) return null
-        return runCatching { BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull()
+        return runCatching {
+            val bm = BitmapFactory.decodeByteArray(b, 0, b.size) ?: return null
+            Shown(p, bm.asImageBitmap(), top = brightness(bm, 0f, 0.36f), bottom = brightness(bm, 0.5f, 1f))
+        }.getOrNull()
+    }
+
+    /** The mean brightness (0…1) of a band of the photo, from a pixel in every sixteen each way: the shade behind the
+     *  wall's text is as dark as the photo there is bright, as the firmware's shades_for. */
+    private fun brightness(bm: Bitmap, from: Float, to: Float): Float {
+        var sum = 0L
+        var n = 0
+        var y = (bm.height * from).toInt()
+        val end = (bm.height * to).toInt().coerceAtMost(bm.height)
+        while (y < end) {
+            var x = 0
+            while (x < bm.width) {
+                val c = bm.getPixel(x, y)
+                sum += (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000
+                n++
+                x += 16
+            }
+            y += 16
+        }
+        return if (n == 0) 0.5f else sum / (n * 255f)
     }
 
     fun nextPhoto() {

@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -62,8 +64,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import net.iothing.iowall.Alarms
@@ -93,7 +97,7 @@ sealed interface Open {
 }
 
 private const val BACK_AFTER_MS = 180_000L   // a view left alone this long: the wall again
-private const val BAR_MS = 6_000L
+private const val BAR_MS = 12_000L
 
 /** The wall, the views a swipe away from it, and the panels that open over them. */
 @Composable
@@ -127,6 +131,7 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
     // the view on screen has its data asked for, and again every minute while it stays
     LaunchedEffect(pager.currentPage, pages) {
         val key = pages.getOrNull(pager.currentPage - 1) ?: return@LaunchedEffect
+        if (key == "calendar") return@LaunchedEffect   // drawn from the wall's own feed
         while (true) {
             model.loadView(key)
             delay(20_000)
@@ -144,10 +149,14 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
         },
     ) {
         Backdrop(feed, shown, now.hour, dimmed = pager.currentPage != 0)
+        // the bar shows on a tap of the background, and goes by itself; while it is there the wall's lower half moves
+        // up to make room for it
+        val barOn = now.toInstant().toEpochMilli() < barUntil && open == Open.None && pager.currentPage == 0
+        val lift by animateDpAsState(if (barOn) p(112) else p(0), label = "lift")
 
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
             if (page == 0) {
-                WallPage(model, feed, shown, now,
+                WallPage(model, feed, shown, now, lift,
                     onBackground = {
                         if (System.currentTimeMillis() < barUntil) model.nextPhoto()
                         barUntil = System.currentTimeMillis() + BAR_MS
@@ -157,7 +166,7 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
                     onAlarms = { open = Open.AlarmList })
             } else {
                 val key = pages.getOrNull(page - 1)
-                if (key != null) ViewPage(model, key, now)
+                if (key != null) ViewPage(model, key, now, feed) { open = Open.Event(it) }
             }
         }
 
@@ -170,9 +179,7 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
             }
         }
 
-        // the bar: shows on a tap of the background, and goes by itself
-        val barOn = now.toInstant().toEpochMilli() < barUntil && open == Open.None && pager.currentPage == 0
-        AnimatedVisibility(barOn, Modifier.align(Alignment.BottomCenter).padding(bottom = p(44)), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(barOn, Modifier.align(Alignment.BottomCenter).padding(bottom = p(40)), enter = fadeIn(), exit = fadeOut()) {
             Row(
                 Modifier.clip(RoundedCornerShape(50)).background(Color(0xE61B2533)).padding(horizontal = p(18), vertical = p(10)),
                 horizontalArrangement = Arrangement.spacedBy(p(8)),
@@ -256,9 +263,13 @@ private fun Backdrop(feed: Feed?, shown: Shown?, hour: Int, dimmed: Boolean) {
             }
         }
     }
-    // darker where the text is: the top and the bottom; darker all over under a view
+    // darker where the text is, the top and the bottom, and as dark there as the photo is bright; darker all over
+    // under a view
+    val top by animateFloatAsState(if (bg == "photos" && shown != null) 0.35f + 0.45f * shown.top else 0.35f, tween(1500), label = "top")
+    val bottom by animateFloatAsState(if (bg == "photos" && shown != null) 0.45f + 0.43f * shown.bottom else 0.4f, tween(1500), label = "bottom")
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        0f to Color(0x99000000), 0.32f to Color(0x26000000), 0.5f to Color(0x33000000), 1f to Color(0xB8000000))))
+        0f to Color.Black.copy(alpha = top), 0.36f to Color.Black.copy(alpha = top * 0.45f), 0.46f to Color.Black.copy(alpha = bottom * 0.4f),
+        0.62f to Color.Black.copy(alpha = bottom * 0.85f), 1f to Color.Black.copy(alpha = bottom))))
     AnimatedVisibility(dimmed, enter = fadeIn(), exit = fadeOut()) {
         Box(Modifier.fillMaxSize().background(Color(0x99000000)))
     }
@@ -269,7 +280,7 @@ private fun Backdrop(feed: Feed?, shown: Shown?, hour: Int, dimmed: Boolean) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WallPage(
-    model: WallModel, feed: Feed?, shown: Shown?, now: ZonedDateTime,
+    model: WallModel, feed: Feed?, shown: Shown?, now: ZonedDateTime, lift: Dp,
     onBackground: () -> Unit, onEvent: (WallEvent) -> Unit, onTimers: () -> Unit, onAlarms: () -> Unit,
 ) {
     val why by model.feedWhy.collectAsStateWithLifecycle()
@@ -280,8 +291,8 @@ private fun WallPage(
             Row(verticalAlignment = Alignment.Bottom) {
                 val h = now.hour
                 Text(if (Prefs.clock24) "%d:%02d".format(h, now.minute) else "%d:%02d".format(if (h % 12 == 0) 12 else h % 12, now.minute),
-                    color = TEXT, fontSize = f(150), fontWeight = FontWeight.Light, lineHeight = f(150))
-                if (!Prefs.clock24) Text(if (h < 12) "AM" else "PM", Modifier.padding(start = p(12), bottom = p(30)), color = DIM, fontSize = f(36))
+                    color = TEXT, fontSize = f(150), fontWeight = FontWeight.Light, lineHeight = f(150), style = TextStyle(shadow = SHADE))
+                if (!Prefs.clock24) Text(if (h < 12) "AM" else "PM", Modifier.padding(start = p(12), bottom = p(30)), color = TEXT, fontSize = f(36), style = TextStyle(shadow = SHADE))
             }
             Line(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)), 36)
             FlowRow(Modifier.padding(top = p(12)).width(p(640)), horizontalArrangement = Arrangement.spacedBy(p(10)), verticalArrangement = Arrangement.spacedBy(p(8))) {
@@ -299,9 +310,9 @@ private fun WallPage(
             Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(16))) {
                     WxIcon(wxOfAccu(w.icon, w.day), 112)
-                    Text(tempText(w.temp), color = TEXT, fontSize = f(96), fontWeight = FontWeight.Light, lineHeight = f(100))
+                    Text(tempText(w.temp), color = TEXT, fontSize = f(96), fontWeight = FontWeight.Light, lineHeight = f(100), style = TextStyle(shadow = SHADE))
                 }
-                Line(listOf(w.text, w.place).filter(String::isNotEmpty).joinToString(" · "), 26)
+                Line(listOf(w.text, town(w.place)).filter(String::isNotEmpty).joinToString(" · "), 26)
                 val rain = w.rain?.let { r ->
                     when {
                         r.from != null -> "${r.what} from ${hourText(r.from)}"
@@ -313,7 +324,7 @@ private fun WallPage(
                 Row(Modifier.padding(top = p(10))) {
                     w.days.drop(1).take(4).forEach { d ->
                         Column(Modifier.width(p(104)), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Line(dayOf(d.date)?.format(DateTimeFormatter.ofPattern("EEE", Locale.US)) ?: "", 24, DIM)
+                            Line(dayOf(d.date)?.format(DateTimeFormatter.ofPattern("EEE", Locale.US)) ?: "", 24, weight = FontWeight.Medium)
                             WxIcon(wxOfAccu(d.icon, true), 52)
                             Line(if (d.max != null) "${d.max}° ${d.min ?: ""}°" else "", 24)
                         }
@@ -323,22 +334,24 @@ private fun WallPage(
         }
 
         // the agenda, bottom left
-        Agenda(feed, why, Modifier.align(Alignment.BottomStart).width(p(640)).fillMaxHeight(0.52f), onEvent)
+        Agenda(feed, why, Modifier.align(Alignment.BottomStart).padding(bottom = lift).width(p(640)).fillMaxHeight(0.52f), onEvent)
 
         // tasks, the house, the coming hours, bottom right
-        Column(Modifier.align(Alignment.BottomEnd).width(p(500)).fillMaxHeight(0.52f).padding(bottom = p(20)), verticalArrangement = Arrangement.Bottom,
+        Column(Modifier.align(Alignment.BottomEnd).padding(bottom = lift).width(p(500)).fillMaxHeight(0.52f).padding(bottom = p(20)), verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.End) {
             feed?.let { f ->
                 Tasks(model, f, Modifier.weight(1f, fill = false))
                 f.home?.let { HomeTiles(model, it.items, f.can.home) }
                 f.weather?.hours?.takeIf { it.isNotEmpty() }?.let { hours ->
-                    Row(Modifier.padding(top = p(12)).clip(RoundedCornerShape(p(16))).background(Color(0x59000000)).padding(horizontal = p(8), vertical = p(8))) {
+                    // the coming hours: the hour, the sky, the temperature, and the chance of rain in an hour that has one
+                    val anyWet = hours.take(8).any { it.wet && it.rain > 0 }
+                    Row(Modifier.padding(top = p(12)).clip(RoundedCornerShape(p(16))).background(Color(0x8C000000)).padding(horizontal = p(8), vertical = p(8))) {
                         hours.take(8).forEach { hh ->
                             Column(Modifier.width(p(60)), horizontalAlignment = Alignment.CenterHorizontally) {
-                                val wet = hh.wet && hh.rain > 0
-                                Line(if (wet) "${hh.rain}%" else hourText(hh.t), 16, if (wet) RAINY else DIM)
+                                Line(hourText(hh.t), 16, DIM)
                                 WxIcon(wxOfAccu(hh.icon, true), 26)
                                 Line(tempText(hh.temp), 20)
+                                if (anyWet) Line(if (hh.wet && hh.rain > 0) "${hh.rain}%" else "", 15, RAINY)
                             }
                         }
                     }
@@ -368,7 +381,7 @@ fun countdown(left: Long): String = if (left >= 3600) "%d:%02d:%02d".format(left
 
 @Composable
 private fun Chip(text: String, onClick: () -> Unit, color: Color = TEXT) {
-    Text(text, Modifier.clip(RoundedCornerShape(50)).background(Color(0x73000000)).clickable(onClick = onClick).padding(horizontal = p(18), vertical = p(8)),
+    Text(text, Modifier.clip(RoundedCornerShape(50)).background(Color(0x8C000000)).clickable(onClick = onClick).padding(horizontal = p(18), vertical = p(8)),
         color = color, fontSize = f(24), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -393,13 +406,15 @@ private fun nextAlarm(now: ZonedDateTime): String? {
 
 // ------------------------------------------------------------------ the agenda
 
+/** An event on one line: its colour, when, "Dinner @ Nan Xiang", and a badge for each member of the family it is for. */
 @Composable
-private fun EventRow(ev: WallEvent, onEvent: (WallEvent) -> Unit) {
+fun EventRow(ev: WallEvent, onEvent: (WallEvent) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p(10))).clickable { onEvent(ev) }.padding(vertical = p(3)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(12))) {
         Box(Modifier.size(p(12)).clip(CircleShape).background(ev.color?.let { Color(it) } ?: ACCENT))
-        Line(if (ev.allDay) "All day" else timeText(ev.start), 24, DIM, Modifier.width(p(if (Prefs.clock24) 76 else 118)))
-        Line(if (ev.place.isNotEmpty()) "${ev.title} @ ${shortPlace(ev.place)}" else ev.title, 28, modifier = Modifier.weight(1f))
+        Line(if (ev.allDay) "All day" else timeText(ev.start), 24, DIM, Modifier.width(p(if (Prefs.clock24) 82 else 108)))
+        Line(if (ev.place.isNotEmpty()) "${ev.title} @ ${shortPlace(ev.place)}" else ev.title, 28, modifier = Modifier.weight(1f, fill = false))
+        Badges(ev.who)
     }
 }
 
@@ -469,7 +484,7 @@ private fun Tasks(model: WallModel, feed: Feed, modifier: Modifier) {
     val tasks = feed.tasks ?: return
     val ticked by model.ticked.collectAsStateWithLifecycle()
     if (tasks.isEmpty() && feed.overdue == 0) return
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(p(16))).background(Color(0x59000000)).padding(horizontal = p(16), vertical = p(10))
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(p(16))).background(Color(0x8C000000)).padding(horizontal = p(16), vertical = p(10))
         .verticalScroll(rememberScrollState())) {
         Head(if (feed.overdue > 0) "TASKS · ${feed.overdue} LATE" else "TASKS")
         tasks.forEach { t -> TaskRow(t, t.id in ticked) { model.taskDone(t) } }
@@ -498,7 +513,7 @@ private fun HomeTiles(model: WallModel, items: List<HaItem>, may: Boolean) {
         maxItemsInEachRow = 3) {
         items.forEach { it ->
             val on = it.on == true
-            Column(Modifier.width(p(156)).clip(RoundedCornerShape(p(14))).background(if (on) Color(0xD9FFD36B) else Color(0x73000000))
+            Column(Modifier.width(p(156)).clip(RoundedCornerShape(p(14))).background(if (on) Color(0xE6FFD36B) else Color(0x8C000000))
                 .clickable(enabled = may && it.tap.isNotEmpty()) { model.haTap(it) }.padding(horizontal = p(12), vertical = p(8))) {
                 Line(it.name, 20, if (on) Color(0xFF1B1B1B) else TEXT, weight = FontWeight.SemiBold)
                 Line(it.text, 18, if (on) Color(0xFF3A3A3A) else DIM)

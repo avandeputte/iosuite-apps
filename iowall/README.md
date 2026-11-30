@@ -11,6 +11,9 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   their places ("6:00 PM Dinner @ Nan Xiang Dumpling") and the week's (a tap on Week), birthdays, today's tasks, Home
   Assistant tiles, and ioPix photos behind it all, one fading into the next (or a sky, or black: the start page's
   wall setting).
+- **Whose each event is:** a wall in the living room is everyone's, so an event carries a badge, in their colour, for
+  each member of the family it is for: the ones it is tagged with in ioCalendar, or, on a calendar of the person the
+  tablet is signed in as, that person.
 - **Views a swipe away:** the calendar's coming days, today's tasks, health (steps, rings, sleep), the papers to
   renew and the weather. A view is there when the person signed in may see its app; Settings chooses which are swiped
   to; a view left alone for three minutes goes back to the wall. Money is never on the wall: it is read by whoever
@@ -22,8 +25,11 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   aloud. The wake word is heard on the tablet itself, so nothing is sent anywhere until it is said. The microphone
   button on the bar asks without the wake word. It needs the assistant turned on in the start page's Settings ›
   Home Assistant.
-- **Timers and an alarm clock** (four of each; alarms by weekday or once, snooze), on the tablet's speaker.
-- **Night:** dims from 22:00 to 06:00 by default (or goes black); a touch lights it for 30 seconds.
+- **Timers** are the family's: one started here counts down on every start page too, and one started there rings
+  here. By a tap, or by voice ("Hey Jarvis, set a timer for ten minutes").
+- **An alarm clock** (four alarms, by weekday or once, with snooze), on the tablet's speaker.
+- **Brightness:** by day as bright as the room (the tablet's light sensor), up to what Settings allows. At night,
+  from 22:00 to 06:00 by default, it dims (or goes black); a touch lights it for 30 seconds.
 - **Updates itself** at 3 AM from the release [`iowall-latest`](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest)
   (Settings turns that off, and has "Check and update").
 

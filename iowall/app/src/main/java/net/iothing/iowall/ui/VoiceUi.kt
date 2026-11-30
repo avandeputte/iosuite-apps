@@ -45,7 +45,8 @@ fun VoiceOverlay() {
             Voice.dismiss()
         }
     }
-    Box(Modifier.fillMaxSize().padding(bottom = p(60)), contentAlignment = Alignment.BottomCenter) {
+    // in the middle of the screen, where the wall has only the photo
+    Box(Modifier.fillMaxSize().padding(bottom = p(70)), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = p(1000)).clip(RoundedCornerShape(p(28))).background(Color(0xF01B2533)).clickable { Voice.dismiss() }
                 .padding(horizontal = p(28), vertical = p(20)),

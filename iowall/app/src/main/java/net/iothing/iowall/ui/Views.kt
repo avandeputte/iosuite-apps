@@ -31,12 +31,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.iothing.iowall.Feed
 import net.iothing.iowall.VIEW_KINDS
+import net.iothing.iowall.WallDay
+import net.iothing.iowall.WallEvent
 import net.iothing.iowall.WallModel
 import net.iothing.iowall.objects
 import net.iothing.iowall.str
 import org.json.JSONObject
+import java.time.LocalDate
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /* The views beside the wall, a swipe away: the calendar's coming days, today's tasks, health, the papers to renew and
  * the weather (not money: see VIEW_KINDS). Each is one of the start page's TRMNL screens (/api/trmnl/<screen>: the same data, already
@@ -45,7 +51,7 @@ import java.time.ZonedDateTime
 
 private fun JSONObject.list(k: String): List<JSONObject> = optJSONArray(k).objects()
 @Composable
-fun ViewPage(model: WallModel, key: String, now: ZonedDateTime) {
+fun ViewPage(model: WallModel, key: String, now: ZonedDateTime, feed: Feed?, onEvent: (WallEvent) -> Unit) {
     val data by model.viewData.collectAsStateWithLifecycle()
     val whys by model.viewWhy.collectAsStateWithLifecycle()
     val d = data[key]
@@ -55,13 +61,13 @@ fun ViewPage(model: WallModel, key: String, now: ZonedDateTime) {
                 fontWeight = FontWeight.Light, lineHeight = f(100))
             Column(Modifier.padding(top = p(18)), horizontalAlignment = Alignment.End) {
                 Text(clockText(now.hour, now.minute), color = TEXT, fontSize = f(46), fontWeight = FontWeight.Light)
-                Line(d?.str("date_short").orEmpty(), 26, DIM)
+                Line(now.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)), 26, DIM)
             }
         }
         Box(Modifier.fillMaxSize().padding(top = p(16))) {
             when {
+                key == "calendar" -> CalendarView(feed, onEvent)
                 d == null -> Message(whys[key] ?: "Asking the start page…")
-                key == "calendar" -> CalendarView(d)
                 key == "tasks" -> TasksView(d)
                 key == "health" -> HealthView(d)
                 key == "docs" -> DocsView(d)
@@ -85,34 +91,34 @@ private fun More(n: Int) {
 
 // ------------------------------------------------------------------ the calendar: today and the coming days
 
+/** From the wall's own feed, not the TRMNL screen: its events say who of the family each is for, and a tap opens one. */
 @Composable
-private fun CalendarView(d: JSONObject) {
-    if (d.optInt("count") == 0) return Message("Nothing on the calendar for the coming days")
-    // an empty day is left out, but for today; three columns, each scrolling when a day is full
-    val days = d.list("days").filterIndexed { i, day -> i == 0 || day.list("events").isNotEmpty() }
-    val per = (days.size + 2) / 3
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(28))) {
-        days.chunked(per.coerceAtLeast(1)).forEach { col ->
+private fun CalendarView(feed: Feed?, onEvent: (WallEvent) -> Unit) {
+    if (feed == null) return Message("Asking the start page…")
+    if (feed.today == null && feed.days == null) return Message("No calendar here (ioCalendar)")
+    val today = LocalDate.now(zone()).toString()
+    // today first (also when nothing is left of it), then the coming days that have something on
+    val days = listOf(WallDay(today, feed.today.orEmpty())) + feed.days.orEmpty().filter { it.events.isNotEmpty() && it.date != today }
+    if (days.all { it.events.isEmpty() }) return Message("Nothing on the calendar for the coming days")
+    val per = ((days.size + 2) / 3).coerceAtLeast(1)
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(36))) {
+        days.chunked(per).forEach { col ->
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(p(18))) {
                 col.forEach { day ->
                     Column {
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(p(12))) {
-                            Line(day.str("label"), 26, weight = FontWeight.Bold)
-                            Line(day.str("date"), 22, DIM)
+                            Line(dayHead(day.date), 28, weight = FontWeight.Bold)
+                            Line(dayOf(day.date)?.format(DateTimeFormatter.ofPattern("MMM d", Locale.US)).orEmpty(), 22, DIM)
                         }
-                        val evs = day.list("events")
-                        if (evs.isEmpty()) Line("Nothing left today", 26, DIM)
-                        evs.forEach { ev ->
-                            Row(Modifier.padding(top = p(4)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
-                                Line(ev.str("time"), 22, DIM, Modifier.width(p(104)))
-                                val place = ev.str("place")
-                                Line(ev.str("title") + if (place.isNotEmpty()) " @ $place" else "", 26, modifier = Modifier.weight(1f))
-                            }
-                        }
+                        if (day.events.isEmpty()) Line("Nothing left today", 26, DIM)
+                        day.events.forEach { EventRow(it, onEvent) }
+                        if (day.date == today && feed.todayMore > 0) More(feed.todayMore)
                     }
                 }
             }
         }
+        // a short week still reads as columns from the left
+        repeat(3 - days.chunked(per).size) { Box(Modifier.weight(1f)) }
     }
 }
 

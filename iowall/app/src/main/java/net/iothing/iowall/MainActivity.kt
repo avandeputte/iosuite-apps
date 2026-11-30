@@ -133,6 +133,9 @@ class MainActivity : ComponentActivity() {
         override fun onAccuracyChanged(s: Sensor?, a: Int) {}
     }
 
+    /** For Settings: what the light sensor says now. */
+    fun roomNow(): String = if (lux < 0) "This tablet has no light sensor." else "The room now: ${lux.toInt()} lux, so ${(roomFactor() * 100).toInt()}% of it."
+
     /** How much of the day's brightness the room asks for: a dark room a fifth, a bright one all of it. */
     private fun roomFactor(): Float = when {
         lux < 3f -> 0.2f
