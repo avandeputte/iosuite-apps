@@ -19,6 +19,9 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
 
@@ -237,10 +240,12 @@ object Voice {
                 if (woke || askAsked) {
                     askAsked = false
                     Music.duck(true)   // what the tablet itself plays is quieter while it listens and answers
+                    Alarms.hold(true)  // and what rings keeps quiet: "stop" is to be heard
                     try {
                         converse(rec, buf)
                     } finally {
                         Music.duck(false)
+                        Alarms.hold(false)
                     }
                     detector?.reset()
                 }
@@ -294,7 +299,7 @@ object Voice {
             // own timers need a voice satellite of its own, and it says so to anything else)
             val heard = o.str("heard")
             Log.i(TAG, "voice: heard \"$heard\"")
-            val asked = TimerWords.ask(heard)
+            val asked = TimerWords.ask(heard, ringing = Alarms.ringing.value != null, running = Alarms.timers.value.isNotEmpty())
             val timerSaid = when (asked) {
                 is TimerAsk.Start -> {
                     Alarms.startTimerOf(asked.seconds, asked.label)
@@ -310,8 +315,18 @@ object Voice {
                         "The timer is cancelled"
                     } else "No timer is running"
                 }
+                TimerAsk.Snooze -> {
+                    val t = Alarms.ringing.value?.timer
+                    if (t != null) {
+                        Alarms.more(t)
+                        "One more minute"
+                    } else {
+                        Alarms.snooze()
+                        "Again in ${Prefs.snoozeMin} minutes"
+                    }
+                }
                 TimerAsk.HowLong -> "For how long? Say it in one go: “a timer for ten minutes”"
-                null -> null
+                null -> alarm(heard)
             }
             if (timerSaid != null) {
                 _state.value = VoiceState.Answer(heard, timerSaid, false)
@@ -323,6 +338,45 @@ object Voice {
             if (speak && audio.isNotEmpty()) say(audio) else Thread.sleep(if (more) 2500 else 0)
             conversation = o.str("conversation")
             if (!more || conversation.isEmpty()) return
+        }
+    }
+
+    /** "set an alarm for seven", "cancel the alarm": this tablet's own alarms (Home Assistant has none of them). What
+     *  is said back, or null when the words are not about an alarm. */
+    private fun alarm(heard: String): String? {
+        val now = LocalDateTime.now()
+        val h24 = Prefs.clock24
+        fun told(a: WallAlarm): String {
+            val day = if (a.days == 0 && a.after > 0) Instant.ofEpochMilli(a.after).atZone(ZoneId.systemDefault()).toLocalDate() else null
+            return listOf(AlarmWords.time(a.hour, a.minute, h24), AlarmWords.days(a.days, day, now.toLocalDate())).filter(String::isNotEmpty).joinToString(" ")
+        }
+        return when (val asked = AlarmWords.ask(heard, now)) {
+            is AlarmAsk.Set -> {
+                val after = asked.day?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L
+                val a = WallAlarm(asked.hour, asked.minute, asked.days, true, asked.label, after)
+                if (Alarms.addAlarm(a)) "An alarm for ${told(a)}" + if (a.label.isNotEmpty()) ", ${a.label.lowercase()}" else ""
+                else "This tablet keeps ${Alarms.ALARMS} alarms and all are taken. Cancel one first"
+            }
+            is AlarmAsk.Cancel -> {
+                val on = Alarms.alarmsOn()
+                val which = when {
+                    asked.all -> on
+                    asked.hour == null -> on
+                    else -> on.filter { it.minute == asked.minute && if (asked.sure) it.hour == asked.hour else it.hour % 12 == asked.hour }
+                }
+                when {
+                    on.isEmpty() -> "No alarm is set"
+                    which.isEmpty() -> "There is no alarm at that time. Set: " + on.joinToString(", ") { told(it) }
+                    which.size > 1 && !asked.all -> "Which one? Say its time: " + which.joinToString(", ") { told(it) }
+                    else -> {
+                        Alarms.cancelAlarms(which)
+                        if (which.size == 1) "The ${AlarmWords.time(which[0].hour, which[0].minute, h24)} alarm is cancelled" else "All alarms are cancelled"
+                    }
+                }
+            }
+            AlarmAsk.Tell -> Alarms.alarmsOn().let { on -> if (on.isEmpty()) "No alarm is set" else "Alarms: " + on.joinToString(", ") { told(it) } }
+            AlarmAsk.ForWhen -> "For what time? Say it in one go: “an alarm for seven a.m.”"
+            null -> null
         }
     }
 

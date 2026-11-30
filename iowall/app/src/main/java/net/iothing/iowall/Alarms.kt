@@ -45,10 +45,16 @@ data class Ringing(val what: String, val since: Long, val timer: WallTimer? = nu
 object Alarms {
     const val ALARMS = 4
     private const val RING_MAX_MS = 10 * 60_000L   // a ring nobody stops ends by itself after ten minutes
+    // A ring is two seconds of sound and three of quiet, over and over: in the quiet the microphone hears the room, and
+    // "Hey Jarvis, stop" gets through (Voice). A ring without a pause drowns every word said to the tablet.
+    private const val RING_MS = 2_000L
+    private const val RING_ROUND_MS = 5_000L
 
     private lateinit var app: Context
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var ringtone: Ringtone? = null
+    private var sounding = false                   // the ring's sound is on (its two seconds, and nobody is listened to)
+    @Volatile private var held = false             // the assistant listens or answers: the ring keeps quiet meanwhile
     private var lastMinute = -1L
     private var snoozeUntil = 0L
     private var snoozeWhat = ""
@@ -58,6 +64,9 @@ object Alarms {
     private val _timers = MutableStateFlow<List<WallTimer>>(emptyList())
     /** Running ones, and the family's that ended a moment ago and nobody dismissed yet. */
     val timers: StateFlow<List<WallTimer>> = _timers
+    private val _alarmsChanged = MutableStateFlow(0)
+    /** Counts up when the alarms were changed from outside their panel (by voice, or one that rang once). */
+    val alarmsChanged: StateFlow<Int> = _alarmsChanged
     private val _ringing = MutableStateFlow<Ringing?>(null)
     val ringing: StateFlow<Ringing?> = _ringing
 
@@ -151,18 +160,63 @@ object Alarms {
             lastMinute = minute
             val cal = Calendar.getInstance()
             val dow = cal.get(Calendar.DAY_OF_WEEK) - 1   // 0 Sunday
-            val list = Prefs.alarms
-            var changed = false
-            val after = list.map { a ->
-                if (a.on && a.hour == cal.get(Calendar.HOUR_OF_DAY) && a.minute == cal.get(Calendar.MINUTE) &&
-                    (a.days == 0 || (a.days shr dow and 1) == 1)) {
-                    ring(a.label.ifEmpty { "Alarm" })
-                    if (a.days == 0) { changed = true; a.copy(on = false) } else a
-                } else a
+            synchronized(this) {
+                var changed = false
+                val list = Prefs.alarms.map { a ->
+                    if (a.on && a.hour == cal.get(Calendar.HOUR_OF_DAY) && a.minute == cal.get(Calendar.MINUTE) &&
+                        (if (a.days == 0) now >= a.after else (a.days shr dow and 1) == 1)) {
+                        ring(a.label.ifEmpty { "Alarm" })
+                        if (a.days == 0) { changed = true; a.copy(on = false) } else a
+                    } else a
+                }
+                if (changed) {
+                    Prefs.alarms = list
+                    _alarmsChanged.value++
+                }
             }
-            if (changed) Prefs.alarms = after
         }
-        _ringing.value?.let { if (now - it.since > RING_MAX_MS) silence() }
+        _ringing.value?.let { if (now - it.since > RING_MAX_MS) silence() else sound((now - it.since) % RING_ROUND_MS < RING_MS && !held) }
+    }
+
+    /** An alarm asked for by voice. One at the same time on the same days is put on again and not kept twice; when
+     *  the tablet's [ALARMS] are taken, one that rang once and is off makes room. False: there is no room. */
+    @Synchronized
+    fun addAlarm(a: WallAlarm): Boolean {
+        var list = Prefs.alarms.filterNot { it.hour == a.hour && it.minute == a.minute && it.days == a.days }
+        while (list.size >= ALARMS) {
+            val spent = list.indexOfFirst { !it.on && it.days == 0 }
+            if (spent < 0) return false
+            list = list.filterIndexed { i, _ -> i != spent }
+        }
+        Prefs.alarms = list + a
+        _alarmsChanged.value++
+        return true
+    }
+
+    /** The alarms that are on, the soonest hour first. */
+    fun alarmsOn(): List<WallAlarm> = Prefs.alarms.filter { it.on }.sortedBy { it.hour * 60 + it.minute }
+
+    /** Alarms cancelled by voice: one that rings once goes, one of every week is put off and stays in the list. */
+    @Synchronized
+    fun cancelAlarms(which: List<WallAlarm>) {
+        Prefs.alarms = Prefs.alarms.mapNotNull { a -> if (a !in which) a else if (a.days == 0) null else a.copy(on = false) }
+        _alarmsChanged.value++
+    }
+
+    /** The ring's sound on or off, while it rings. */
+    @Synchronized
+    private fun sound(on: Boolean) {
+        val r = ringtone ?: return
+        if (on == sounding) return
+        sounding = on
+        runCatching { if (on) r.play() else r.stop() }
+    }
+
+    /** The assistant was woken and listens (true), or is done (false): what rings keeps quiet meanwhile, and rings on
+     *  after unless it was told to stop. */
+    fun hold(on: Boolean) {
+        held = on
+        if (on) sound(false)
     }
 
     private fun volume() {
@@ -183,12 +237,15 @@ object Alarms {
             isLooping = true
             play()
         }
+        sounding = ringtone != null
         if (ringtone == null) beep()
     }
 
+    @Synchronized
     private fun silence() {
         ringtone?.stop()
         ringtone = null
+        sounding = false
         _ringing.value = null
     }
 

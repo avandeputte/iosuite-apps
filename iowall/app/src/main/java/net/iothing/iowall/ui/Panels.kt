@@ -194,7 +194,8 @@ private val DAYS = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
 @Composable
 fun AlarmsPanel(onClose: () -> Unit) {
-    var list by remember { mutableStateOf(Prefs.alarms) }
+    val changed by Alarms.alarmsChanged.collectAsStateWithLifecycle()   // one set by voice while this is open
+    var list by remember(changed) { mutableStateOf(Prefs.alarms) }
     fun save(l: List<WallAlarm>) {
         list = l
         Prefs.alarms = l
@@ -223,7 +224,8 @@ fun AlarmsPanel(onClose: () -> Unit) {
         }
         if (list.size < Alarms.ALARMS) Btn("Add an alarm") { save(list + WallAlarm()) }
         if (list.isEmpty()) Line("No alarm on this tablet yet", 26, DIM)
-        else Text("No day picked: the alarm rings once, the next time it comes. It rings until you tap Stop or Snooze.", color = DIM, fontSize = f(22))
+        else Text("No day picked: the alarm rings once, the next time it comes. It rings until you tap Stop or Snooze, or say “Hey Jarvis, stop”.", color = DIM, fontSize = f(22))
+        Text("By voice: “Hey Jarvis, set an alarm for 7 AM on weekdays”, “wake me up at half past six”, “cancel the 7 AM alarm”.", color = DIM, fontSize = f(22))
     }
 }
 

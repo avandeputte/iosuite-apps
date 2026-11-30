@@ -57,7 +57,14 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   here. By a tap, or by voice: "Hey Jarvis, set a timer for ten minutes", "a five minute pasta timer", "an hour and
   a half", "cancel the timer". The wall starts these itself from the words Home Assistant heard (Home Assistant's
   own timers only run on its voice satellites).
-- **An alarm clock** (four alarms, by weekday or once, with snooze), on the tablet's speaker.
+- **What rings is stopped by voice too:** a ring is two seconds of sound and three of quiet, and in the quiet the
+  tablet hears "Hey Jarvis". Then "stop" (or "that's enough", "okay, thanks") ends it, "snooze" gives a timer one more
+  minute and an alarm its snooze. The ring is quiet while the assistant listens.
+- **An alarm clock** (four alarms, by weekday or once, with snooze), on the tablet's speaker. By a tap, or by
+  voice: "Hey Jarvis, set an alarm for 7 AM", "wake me up at half past six tomorrow", "an alarm at 6:45 on
+  weekdays", "an alarm in twenty minutes", "cancel the 7 AM alarm", "what alarms are set?". A time said without
+  morning or evening is the next time the clock shows it, and what was understood is shown ("An alarm for 7:00 PM
+  today"). The house's own alarm ("arm the alarm") stays Home Assistant's.
 - **Brightness:** by day as bright as the room (the tablet's light sensor), up to what Settings allows. At night,
   from 22:00 to 06:00 by default, it dims (or goes black); a touch lights it for 30 seconds.
 - **Updates itself** at 3 AM from the release [`iowall-latest`](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest)
@@ -130,6 +137,7 @@ request that changes this folder and, on main, publishes the release the tablets
 | `Alarms.kt` | timers, alarms, their sound |
 | `Voice.kt` | the wake word, the question, the answer (`/api/ha/assist/audio`) |
 | `TimerWords.kt` | "a timer for ten minutes" as seconds and a name (tested: `app/src/test`) |
+| `AlarmWords.kt` | "an alarm for seven on weekdays" as an hour, a minute and its days (tested: `app/src/test`) |
 | `Music.kt` | the Music Assistant player: SlimProto to the server, the stream played with ExoPlayer |
 | `Net.kt` | what is fetched from the internet itself: the rain map's tiles, a sleeve or a headline's photo |
 | `Updater.kt` | updates from the release `iowall-latest` |

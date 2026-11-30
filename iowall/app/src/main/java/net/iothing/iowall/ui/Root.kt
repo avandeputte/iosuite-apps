@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import net.iothing.iowall.Alarms
+import net.iothing.iowall.Prefs
 import net.iothing.iowall.MainActivity
 import net.iothing.iowall.WallModel
 
@@ -60,6 +61,7 @@ fun WallRoot(model: WallModel, dark: StateFlow<Boolean>, activity: MainActivity)
                             if (t != null) Btn("1 more minute", color = CARD2) { Alarms.more(t) } else Btn("Snooze", color = CARD2) { Alarms.snooze() }
                             Btn("Stop", on = true) { Alarms.stop() }
                         }
+                        if (Prefs.listen) Text("or say “Hey Jarvis, stop” between two rings", color = DIM, fontSize = f(24))
                     }
                 }
             }

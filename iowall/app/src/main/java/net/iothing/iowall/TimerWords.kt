@@ -8,6 +8,9 @@ sealed interface TimerAsk {
     /** The timer that runs (or rings) is to stop. */
     data object Cancel : TimerAsk
 
+    /** What rings is to be quiet for a while and ring again. */
+    data object Snooze : TimerAsk
+
     /** A timer, but the words do not say how long. */
     data object HowLong : TimerAsk
 }
@@ -21,14 +24,19 @@ sealed interface TimerAsk {
  * minutes", "a five minute timer"), and hears "time" for "timer" often enough.
  */
 object TimerWords {
-    private val ONES = mapOf("zero" to 0, "a" to 1, "an" to 1, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6,
+    internal val ONES = mapOf("zero" to 0, "a" to 1, "an" to 1, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6,
         "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10, "eleven" to 11, "twelve" to 12, "thirteen" to 13, "fourteen" to 14,
         "fifteen" to 15, "sixteen" to 16, "seventeen" to 17, "eighteen" to 18, "nineteen" to 19)
-    private val TENS = mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80,
+    internal val TENS = mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "seventy" to 70, "eighty" to 80,
         "ninety" to 90)
     private val UNIT = mapOf("second" to 1, "seconds" to 1, "sec" to 1, "secs" to 1, "minute" to 60, "minutes" to 60, "min" to 60,
         "mins" to 60, "hour" to 3600, "hours" to 3600, "hr" to 3600, "hrs" to 3600)
-    private val STOP = setOf("cancel", "stop", "clear", "delete", "remove", "dismiss", "end", "kill")
+    internal val STOP = setOf("cancel", "stop", "clear", "delete", "remove", "dismiss", "end", "kill")
+    // while something rings, fewer words are needed, and none of them "timer": "stop", "that's enough", "okay, thanks"
+    private val HUSH = STOP + setOf("off", "quiet", "enough", "silence", "hush", "okay", "ok", "thanks", "thank", "shut", "done")
+    private val AGAIN_LATER = setOf("snooze", "later")
+    // "cancel the alarm" while none rings is about an alarm that is set (AlarmWords), not about the timer that runs
+    private val WHAT_RINGS = setOf("timer", "timers", "time", "countdown", "it", "that")
     private val NAMES = setOf("for", "called", "named", "labeled", "labelled")
     private val FILLER = setOf("set", "start", "a", "an", "the", "new", "my", "please", "can", "could", "would", "you", "me", "create",
         "add", "make", "begin", "put", "on", "for", "of", "hey", "jarvis", "with", "and", "to", "another", "one", "up", "us", "timer", "timers")
@@ -64,13 +72,8 @@ object TimerWords {
         return null
     }
 
-    fun ask(heard: String): TimerAsk? {
-        val w = words(heard)
-        val timer = w.indexOfFirst { it == "timer" || it == "timers" }
-        // "set a time for five minutes", "start a countdown of ten minutes"
-        val meant = timer >= 0 || w.contains("countdown") ||
-            w.indices.any { i -> w[i] == "time" && w.getOrNull(i + 1).let { it == "for" || it == "of" } && w.take(i).any { it == "set" || it == "start" } }
-        if (!meant) return null
+    /** How long the words say ("an hour and a half": 5400), the last word of it, and which words it took. */
+    internal fun length(w: List<String>): Triple<Int, Int, BooleanArray> {
         var total = 0.0
         var last = -1
         val used = BooleanArray(w.size)
@@ -87,7 +90,25 @@ object TimerWords {
             for (k in from..to) used[k] = true
             last = maxOf(last, to)
         }
-        val seconds = Math.round(total).toInt()
+        return Triple(Math.round(total).toInt(), last, used)
+    }
+
+    /** What the words ask of the timers, or null when they are about something else. [ringing]: a timer or an alarm
+     *  rings now, so a bare "stop" is for it; [running]: a timer runs, so "stop it" and "cancel the time" are for it. */
+    fun ask(heard: String, ringing: Boolean = false, running: Boolean = false): TimerAsk? {
+        val w = words(heard)
+        val starts = w.any { it == "set" || it == "start" }
+        if (ringing && !starts) {
+            if (w.any { it in AGAIN_LATER }) return TimerAsk.Snooze
+            if (w.any { it in HUSH }) return TimerAsk.Cancel
+        }
+        if (running && !starts && w.any { it in STOP } && w.any { it in WHAT_RINGS }) return TimerAsk.Cancel
+        val timer = w.indexOfFirst { it == "timer" || it == "timers" }
+        // "set a time for five minutes", "start a countdown of ten minutes"
+        val meant = timer >= 0 || w.contains("countdown") ||
+            w.indices.any { i -> w[i] == "time" && w.getOrNull(i + 1).let { it == "for" || it == "of" } && w.take(i).any { it == "set" || it == "start" } }
+        if (!meant) return null
+        val (seconds, last, used) = length(w)
         if (seconds <= 0) return if (timer >= 0 && w.any { it in STOP }) TimerAsk.Cancel else if (timer >= 0 && w.any { it == "set" || it == "start" }) TimerAsk.HowLong else null
         if (seconds > 24 * 3600) return TimerAsk.HowLong
         // what it is for: "… for the pasta", or "a pasta timer"

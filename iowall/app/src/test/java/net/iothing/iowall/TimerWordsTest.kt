@@ -55,6 +55,22 @@ class TimerWordsTest {
         assertNull(TimerWords.ask("What time is it?"))
         assertNull(TimerWords.ask("Turn off the kitchen light in five minutes"))
         assertNull(TimerWords.ask("How long is left on the timer?"))
+        // while it rings a word is enough, and none of them "timer"
+        for (heard in listOf("Stop.", "stop it", "Cancel", "That's enough", "okay, thanks", "dismiss", "Turn it off", "be quiet")) {
+            assertEquals(heard, TimerAsk.Cancel, TimerWords.ask(heard, ringing = true))
+        }
+        assertEquals(TimerAsk.Snooze, TimerWords.ask("Snooze", ringing = true))
+        assertEquals(300, (TimerWords.ask("Set a timer for five minutes", ringing = true) as? TimerAsk.Start)?.seconds)
+        assertNull(TimerWords.ask("What's the weather tomorrow?", ringing = true))
+        // nothing rings: the same words are not about a timer
+        assertNull(TimerWords.ask("Stop."))
+        assertNull(TimerWords.ask("Turn it off"))
+        assertNull(TimerWords.ask("okay, thanks", running = true))
+        // a timer runs: what stops "it", or "the time" as speech to text hears "the timer"
+        assertEquals(TimerAsk.Cancel, TimerWords.ask("Stop the time.", running = true))
+        assertEquals(TimerAsk.Cancel, TimerWords.ask("cancel it", running = true))
+        assertEquals(TimerAsk.Cancel, TimerWords.ask("dismiss the countdown", running = true))
+        assertNull(TimerWords.ask("Stop the music", running = true))
         assertEquals("5 minutes", TimerWords.said(300))
         assertEquals("1 hour 30 minutes", TimerWords.said(5400))
         assertEquals("90 seconds", TimerWords.said(90))

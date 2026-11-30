@@ -5,18 +5,20 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** An alarm: at hour:minute on the days in [days] (bit 0 Sunday … bit 6 Saturday; 0: once, the next time it comes). */
+/** An alarm: at hour:minute on the days in [days] (bit 0 Sunday … bit 6 Saturday; 0: once, the next time it comes).
+ *  [after]: one that rings once does not ring before this moment (ms; "tomorrow at seven", asked at six). */
 data class WallAlarm(
     val hour: Int = 7,
     val minute: Int = 0,
     val days: Int = 0b0111110,
     val on: Boolean = true,
     val label: String = "",
+    val after: Long = 0,
 ) {
-    fun json(): JSONObject = JSONObject().put("h", hour).put("m", minute).put("d", days).put("on", on).put("l", label)
+    fun json(): JSONObject = JSONObject().put("h", hour).put("m", minute).put("d", days).put("on", on).put("l", label).put("after", after)
 
     companion object {
-        fun of(o: JSONObject) = WallAlarm(o.optInt("h", 7), o.optInt("m"), o.optInt("d"), o.optBoolean("on", true), o.optString("l"))
+        fun of(o: JSONObject) = WallAlarm(o.optInt("h", 7), o.optInt("m"), o.optInt("d"), o.optBoolean("on", true), o.optString("l"), o.optLong("after"))
     }
 }
 
