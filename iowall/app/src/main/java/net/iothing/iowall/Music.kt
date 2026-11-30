@@ -21,6 +21,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.security.SecureRandom
@@ -131,7 +132,7 @@ object Music {
         var wait = 3_000L
         while (alive(mine)) {
             val typed = Prefs.musicServer.trim()
-            val host = typed.ifEmpty { discover() }
+            val host = typed.ifEmpty { discover() ?: beside() }
             if (host.isNullOrEmpty()) {
                 if (alive(mine)) _now.value = Now(on = true, note = "Music Assistant was not found on the network. Is its “Squeezelite” player provider on? " +
                     "Its address can be typed below.")
@@ -156,19 +157,52 @@ object Music {
         }
     }
 
-    /** The server that answers the players' broadcast ("who serves SlimProto here?"), or null. */
-    private fun discover(): String? = runCatching {
-        DatagramSocket().use { s ->
-            s.broadcast = true
-            s.soTimeout = 2500
-            val ask = "eIPAD\u0000NAME\u0000JSON\u0000".toByteArray(Charsets.ISO_8859_1)
-            s.send(DatagramPacket(ask, ask.size, InetAddress.getByName("255.255.255.255"), PORT))
-            val buf = ByteArray(512)
-            val p = DatagramPacket(buf, buf.size)
-            s.receive(p)
-            if (p.length > 0 && buf[0] == 'E'.code.toByte()) p.address.hostAddress else null
+    private var said = ""
+
+    /** A line in the log, once for the same words in a row: the search goes on every twenty seconds. */
+    private fun once(text: String) {
+        if (text == said) return
+        said = text
+        Log.i(TAG, "music: $text")
+    }
+
+    /** The server that answers the players' broadcast ("who serves SlimProto here?"), or null. Asked of the whole
+     *  network and of each network the tablet is on by its own broadcast address (some routers drop the first). */
+    private fun discover(): String? {
+        val to = LinkedHashSet<InetAddress>()
+        runCatching { to.add(InetAddress.getByName("255.255.255.255")) }
+        runCatching {
+            for (n in NetworkInterface.getNetworkInterfaces()) {
+                if (!n.isUp || n.isLoopback) continue
+                n.interfaceAddresses.mapNotNullTo(to) { it.broadcast }
+            }
         }
-    }.getOrNull()
+        val found = runCatching {
+            DatagramSocket().use { s ->
+                s.broadcast = true
+                s.soTimeout = 2500
+                val ask = "eIPAD\u0000NAME\u0000JSON\u0000".toByteArray(Charsets.ISO_8859_1)
+                to.forEach { a -> runCatching { s.send(DatagramPacket(ask, ask.size, a, PORT)) } }
+                val buf = ByteArray(512)
+                val p = DatagramPacket(buf, buf.size)
+                s.receive(p)
+                if (p.length > 0 && buf[0] == 'E'.code.toByte()) p.address.hostAddress else null
+            }
+        }.getOrNull()
+        once(if (found != null) "found on the network at $found" else "asked the network (${to.joinToString { it.hostAddress ?: "?" }}): no answer")
+        return found
+    }
+
+    /** Music Assistant most often runs beside Home Assistant, on the same machine: where the start page says Home
+     *  Assistant is, when something answers on the players' port there. */
+    private fun beside(): String? {
+        val url = Api.get("/api/ha").let { if (it.status == 200) it.json()?.str("url") else null }.orEmpty()
+        val host = runCatching { java.net.URI(url).host }.getOrNull()
+        if (host.isNullOrEmpty()) return null
+        val there = runCatching { Socket().use { it.connect(InetSocketAddress(host, PORT), 2500) } }.isSuccess
+        if (there) Log.i(TAG, "music: found beside Home Assistant at $host") else once("nothing on port $PORT beside Home Assistant at $host")
+        return if (there) host else null
+    }
 
     private fun session(host: String, mine: Int) {
         val s = Socket()

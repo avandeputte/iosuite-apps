@@ -28,11 +28,12 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   next, previous and the volume; and on the wall itself as a small strip under the clock.
 - **A player of Music Assistant:** the tablet shows up in [Music Assistant](https://www.music-assistant.io/) (the
   music server that comes with Home Assistant) as a player of its own, to play to, to group with others and to use in
-  automations. Turn on Music Assistant's "Squeezelite" player provider; the tablet finds it on the network (or type
-  its address in Settings), and Settings names the player. Home Assistant then has a media player for the tablet too:
+  automations. Turn on Music Assistant's "Squeezelite" player provider; the tablet finds it on the network, or beside
+  Home Assistant where the start page knows it to be (or type its address in Settings), and Settings names the player. Home Assistant then has a media player for the tablet too:
   add it to the room for its sleeve and buttons. While the assistant listens and answers, the music is quieter.
-- **The month:** six weeks of days with what is on each and an initial for whose it is; tap a day for its events in
-  full, and add an event for that day.
+- **The month:** the five weeks from this one, with what is on each day and an initial for whose it is, and the
+  arrows turn to whole months; tap a day for its events in full and what comes after it, and add an event for that
+  day.
 - **The weather in full:** now, with what it feels like, the wind, humidity, UV, the air and the sun's hours; the
   next twelve hours as a line with the chance of rain; five days with how far each goes; the warnings in force; and
   the rain of the last hour as a moving map (radar from [RainViewer](https://www.rainviewer.com/) over a map

@@ -65,7 +65,9 @@ private fun Detail(name: String, text: String) {
 fun EventPanel(ev: WallEvent, onClose: () -> Unit) {
     Panel(ev.title, onClose) {
         val whenText = if (ev.allDay) {
-            val to = if (ev.endDay.isNotEmpty() && ev.endDay != ev.day) " to ${dayHead(ev.endDay)}" else ""
+            // the calendar's end of an all-day event is the day after its last one
+            val last = runCatching { LocalDate.parse(ev.endDay).minusDays(1) }.getOrNull()
+            val to = if (last != null && last.toString() > ev.day) " to ${dayHead(last.toString())}" else ""
             "${dayHead(ev.day)}$to · all day"
         } else {
             val day = java.time.Instant.ofEpochSecond(ev.start).atZone(zone()).toLocalDate().toString()
@@ -112,7 +114,7 @@ fun AddPanel(model: WallModel, feed: Feed?, on: LocalDate?, asEvent: Boolean?, o
         status = "Adding…"
         model.add(event, title.trim(), if (date != null || (event && day < 0)) 0 else day, minutes, date) { why -> if (why == null) onClose() else status = why }
     }
-    Panel("Add", onClose, width = 1000) {
+    Panel("Add", onClose, width = 1120) {
         Row(horizontalArrangement = Arrangement.spacedBy(p(10))) {
             if (canTask) Btn("A task", on = !event) { event = false }
             if (canEvent) Btn("An event", on = event) { event = true; if (day < 0) day = 0 }
@@ -220,7 +222,8 @@ fun AlarmsPanel(onClose: () -> Unit) {
             }
         }
         if (list.size < Alarms.ALARMS) Btn("Add an alarm") { save(list + WallAlarm()) }
-        Text("No day picked: the alarm rings once, the next time it comes. It rings until you tap Stop or Snooze.", color = DIM, fontSize = f(22))
+        if (list.isEmpty()) Line("No alarm on this tablet yet", 26, DIM)
+        else Text("No day picked: the alarm rings once, the next time it comes. It rings until you tap Stop or Snooze.", color = DIM, fontSize = f(22))
     }
 }
 
@@ -269,7 +272,7 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
         SetRow("Follow the room's light", "By day the screen is as bright as the room, up to the brightness above. " + activity.roomNow()) {
             Btn(if (Prefs.autoBright) "On" else "Off", on = Prefs.autoBright) { Prefs.autoBright = !Prefs.autoBright; changed() }
         }
-        SetRow("Night", if (Prefs.nightFrom == Prefs.nightTo) "The same hour twice: no night." else "From the first hour to the second.") {
+        SetRow("Night", if (Prefs.nightFrom == Prefs.nightTo) "The same hour twice: no night." else "The screen is dimmed between these two hours.") {
             Row(horizontalArrangement = Arrangement.spacedBy(p(16))) {
                 Stepper(clockText(Prefs.nightFrom, 0), { Prefs.nightFrom = (Prefs.nightFrom + 23) % 24; changed() }, { Prefs.nightFrom = (Prefs.nightFrom + 1) % 24; changed() })
                 Stepper(clockText(Prefs.nightTo, 0), { Prefs.nightTo = (Prefs.nightTo + 23) % 24; changed() }, { Prefs.nightTo = (Prefs.nightTo + 1) % 24; changed() })

@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -333,7 +334,8 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         if (lat != null && lon != null && now - radarAt >= 10 * 60_000L) {
             radarAt = now
             viewModelScope.launch {
-                val got = withContext(Dispatchers.IO) { runCatching { RainMap.build(lat, lon) }.getOrNull() }
+                val got = withContext(Dispatchers.IO) { runCatching { RainMap.build(lat, lon) }.onFailure { Log.w(TAG, "rain map: ${it.message}") }.getOrNull() }
+                Log.i(TAG, if (got != null) "rain map: ${got.frames.size} pictures" else "rain map: none (RainViewer or the map's tiles did not come)")
                 if (got != null) radar.value = got else radarAt = now - 8 * 60_000L
             }
         }
