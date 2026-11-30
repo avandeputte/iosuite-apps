@@ -56,7 +56,8 @@ fun WallRoot(model: WallModel, dark: StateFlow<Boolean>, activity: MainActivity)
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(p(28))) {
                         Text(r.what, color = TEXT, fontSize = f(72), fontWeight = FontWeight.Light)
                         Row(horizontalArrangement = Arrangement.spacedBy(p(24))) {
-                            Btn("Snooze", color = CARD2) { Alarms.snooze() }
+                            val t = r.timer
+                            if (t != null) Btn("1 more minute", color = CARD2) { Alarms.more(t) } else Btn("Snooze", color = CARD2) { Alarms.snooze() }
                             Btn("Stop", on = true) { Alarms.stop() }
                         }
                     }

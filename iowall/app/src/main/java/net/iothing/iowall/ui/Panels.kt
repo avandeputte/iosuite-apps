@@ -159,22 +159,25 @@ fun TimersPanel(onClose: () -> Unit) {
             kotlinx.coroutines.delay(500)
         }
     }
+    var label by remember { mutableStateOf("") }
     Panel("Timers", onClose, width = 900) {
         if (timers.isEmpty()) Line("No timer running. Tap a time to start one.", 28, DIM)
         timers.forEach { t ->
-            val left = ((t.endsAt - now) / 1000).coerceAtLeast(0)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("%d:%02d".format(left / 60, left % 60), Modifier.weight(1f), color = TEXT, fontSize = f(64), fontWeight = FontWeight.Light)
-                Line("of ${t.minutes} min", 24, DIM, Modifier.padding(end = p(20)))
-                Btn("Cancel") { Alarms.cancelTimer(t.id) }
+            val left = (t.endsAt - now) / 1000
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(12))) {
+                Text(if (left > 0) countdown(left) else "Done", color = if (left > 0) TEXT else SUNNY, fontSize = f(64), fontWeight = FontWeight.Light)
+                Column(Modifier.weight(1f).padding(start = p(8))) {
+                    Line(t.name, 26)
+                    if (t.by.isNotEmpty()) Line("started by ${t.by}", 20, DIM)
+                }
+                Btn("+1 min") { Alarms.more(t) }
+                Btn(if (left > 0) "Cancel" else "Dismiss") { Alarms.cancelTimer(t) }
             }
         }
-        if (timers.size < Alarms.TIMERS) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(p(10)), verticalArrangement = Arrangement.spacedBy(p(10))) {
-                for (m in listOf(1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 45, 60, 90)) Btn("$m min") { Alarms.startTimer(m) }
-            }
-        } else {
-            Line("Four timers at most", 24, DIM)
+        Text("A timer is the family's: it counts down on every start page too, and rings here whoever started it.", color = DIM, fontSize = f(22))
+        Field(label, { label = it.take(40) }, "What for? (optional) e.g. Pasta", Modifier.fillMaxWidth(), capitalize = true)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(p(10)), verticalArrangement = Arrangement.spacedBy(p(10))) {
+            for (m in listOf(1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 45, 60, 90)) Btn("$m min") { Alarms.startTimer(m, label.trim()); label = "" }
         }
     }
 }

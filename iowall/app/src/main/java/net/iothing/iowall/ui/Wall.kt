@@ -286,8 +286,8 @@ private fun WallPage(
             Line(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)), 36)
             FlowRow(Modifier.padding(top = p(12)).width(p(640)), horizontalArrangement = Arrangement.spacedBy(p(10)), verticalArrangement = Arrangement.spacedBy(p(8))) {
                 timers.forEach { t ->
-                    val left = ((t.endsAt - now.toInstant().toEpochMilli()) / 1000).coerceAtLeast(0)
-                    Chip("⏱ %d:%02d".format(left / 60, left % 60), onTimers)
+                    val left = (t.endsAt - now.toInstant().toEpochMilli()) / 1000
+                    if (left > 0) Chip("⏱ ${countdown(left)}" + if (t.label.isNotEmpty()) "  ${t.label}" else "", onTimers)
                 }
                 nextAlarm(now)?.let { Chip("⏰ $it", onAlarms) }
                 feed?.home?.alerts?.forEach { Chip(it, {}, RED) }
@@ -362,6 +362,9 @@ private fun WallPage(
         }
     }
 }
+
+/** "9:59", "1:02:03". */
+fun countdown(left: Long): String = if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60) else "%d:%02d".format(left / 60, left % 60)
 
 @Composable
 private fun Chip(text: String, onClick: () -> Unit, color: Color = TEXT) {
