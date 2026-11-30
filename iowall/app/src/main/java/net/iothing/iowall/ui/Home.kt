@@ -76,23 +76,17 @@ import net.iothing.iowall.Prefs
 import net.iothing.iowall.WallModel
 import net.iothing.iowall.objects
 import net.iothing.iowall.str
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import kotlin.math.roundToInt
 
-/* The tablet's room: the things of Home Assistant an admin picked for the room the tablet hangs in (the start page's
- * /api/ha/rooms, iostart/homeassistant in avandeputte/iosuite), each a tile to read and, where the admin lets it, to
- * tap: a light with its brightness, the thermostat, a blind, what plays. A room is made and changed right here, by an
- * admin; every tablet then picks the one it is in. */
+/* The tablet's room: what Home Assistant has in the area the tablet hangs in (the start page's /api/ha/rooms,
+ * iostart/homeassistant in avandeputte/iosuite), each a tile to read and, where the room lets it, to tap: a light with
+ * its brightness, the thermostat, a blind, what plays. The rooms are Home Assistant's own areas; every tablet picks
+ * the one it is in, and an admin may change there what a room shows and what a tap switches. */
 
-/** The kinds a tap can do something to, and those of them a new pick is switched by a tap from the start (a lock, a
- *  garage door, a siren: only when the admin says so). */
-private val SWITCHED = setOf("light", "switch", "fan", "input_boolean", "humidifier", "media_player", "scene", "script", "automation",
-    "button", "input_button", "lock", "cover", "vacuum", "siren", "climate")
-private val SWITCHED_AT_FIRST = SWITCHED - setOf("lock", "cover", "siren", "automation")
 private val RUN_ONCE = setOf("scene", "script", "button", "input_button", "automation")
 private val LIT = setOf("light", "switch", "fan", "input_boolean", "humidifier", "media_player", "vacuum", "siren")
 
@@ -387,22 +381,27 @@ fun PlayingStrip(model: WallModel, onOpen: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ choosing the room, making one
+// ------------------------------------------------------------------ choosing the room, changing what it shows
 
-private data class Pick(val id: String, val name: String, val text: String, val control: Boolean)
+/** An entity in the room as the admin's picker has it: how the room has it (tap, show, hide), and whether a tap could
+ *  switch it at all. */
+private data class Pick(val id: String, val name: String, val text: String, val how: String, val taps: Boolean)
 
-/** Which room this tablet is in; and, for an admin, making a room or changing one. */
+/** The tablet's room: one of Home Assistant's own areas, with what Home Assistant has in it. There is no list of rooms
+ *  to keep here: a room made, renamed or filled in Home Assistant is the same room on the wall. An admin picking a
+ *  room for a tablet is what lets the tablets switch in it. */
 @Composable
 fun RoomPanel(model: WallModel, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
     val current by model.roomId.collectAsStateWithLifecycle()
     var rooms by remember { mutableStateOf<List<JSONObject>?>(null) }
     var canEdit by remember { mutableStateOf(false) }
     var why by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf<String?>(null) }   // a room's id, "" for a new one, null: the list
+    var editing by remember { mutableStateOf<String?>(null) }   // a room's id, null: the list
     var gate by remember { mutableStateOf<(() -> Unit)?>(null) }
     var asked by remember { mutableIntStateOf(0) }
 
-    /** What changes the rooms asks for the PIN first, when one is set: a room says what a tap may switch. */
+    /** What says what a tap may switch asks for the PIN first, when one is set. */
     fun guarded(what: () -> Unit) {
         if (Prefs.pin.isEmpty()) what() else gate = what
     }
@@ -410,12 +409,29 @@ fun RoomPanel(model: WallModel, onClose: () -> Unit) {
         val r = model.ask("/api/ha/rooms")
         val o = if (r.status == 200) r.json() else null
         when {
-            o == null -> why = if (r.status == 404 || r.status == 405) "The start page has no rooms yet: it needs its update first." else r.why.ifEmpty { "No answer" }
+            o == null -> why = if (r.status == 404 || r.status == 405) "The start page needs its update first." else r.why.ifEmpty { "No answer" }
             !o.optBoolean("enabled") -> why = "Home Assistant is not set up on the start page (Settings › Home Assistant)."
             else -> {
                 why = ""
-                rooms = o.optJSONArray("rooms").objects()
+                // the rooms with something to show first; an empty area of Home Assistant is no use on a wall
+                rooms = o.optJSONArray("rooms").objects().filter { it.optInt("count") > 0 || it.optString("id") == current }
                 canEdit = o.optBoolean("canEdit")
+            }
+        }
+    }
+    /** This tablet shows the room; an admin's choice also puts the room on the displays, so that a tap switches in it. */
+    fun show(r: JSONObject) {
+        val id = r.optString("id")
+        if (r.optBoolean("on") || !canEdit) {
+            model.useRoom(id)
+            onClose()
+        } else guarded {
+            scope.launch {
+                val put = model.saveRoom(id, JSONObject())
+                if (put.ok) {
+                    model.useRoom(id)
+                    onClose()
+                } else why = put.why.ifEmpty { "The room could not be put on this tablet" }
             }
         }
     }
@@ -429,166 +445,108 @@ fun RoomPanel(model: WallModel, onClose: () -> Unit) {
         Panel("This tablet's room", onClose, width = 900) {
             val list = rooms
             if (why.isNotEmpty()) Line(why, 24, RED)
-            else if (list == null) Line("Asking the start page…", 24, DIM)
+            else if (list == null) Line("Asking Home Assistant…", 24, DIM)
             else if (list.isEmpty()) {
-                Text(if (canEdit) "No rooms yet. Make one for the room this tablet hangs in: you pick what of Home Assistant is in it."
-                    else "No rooms yet. An admin makes them, on a tablet signed in as one (${Prefs.user} is not).", color = DIM, fontSize = f(24), lineHeight = f(32))
+                Text("Home Assistant has no areas with anything in them yet. Make the rooms there (Settings › Areas) and give its devices one: they show up here by themselves.",
+                    color = DIM, fontSize = f(24), lineHeight = f(32))
+            } else {
+                Text("The rooms are Home Assistant's own areas, with what it has in each.", color = DIM, fontSize = f(22))
             }
             list.orEmpty().forEach { r ->
                 val id = r.optString("id")
                 val n = r.optInt("count")
-                SetRow(r.str("name"), if (n == 1) "1 thing" else "$n things") {
+                val note = (if (n == 1) "1 thing" else "$n things") + if (!r.optBoolean("on") && !canEdit) "  ·  shown only: an admin has not put it on a display" else ""
+                SetRow(r.str("name"), note) {
                     Row(horizontalArrangement = Arrangement.spacedBy(p(10))) {
-                        Btn(if (id == current) "Shown here" else "Show here", on = id == current) {
-                            model.useRoom(id)
-                            onClose()
-                        }
-                        if (canEdit) Btn("Change") { guarded { editing = id } }
+                        Btn(if (id == current) "Shown here" else "Show here", on = id == current) { show(r) }
+                        if (canEdit && r.optBoolean("on")) Btn("Change") { guarded { editing = id } }
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(p(10))) {
-                if (canEdit) Btn("A new room") { guarded { editing = "" } }
-                if (current.isNotEmpty()) Btn("No room on this tablet") { model.useRoom("") }
-            }
-            if (list != null && !canEdit && list.isNotEmpty()) {
-                Text("Rooms are made and changed by an admin, on a tablet signed in as one.", color = DIM, fontSize = f(22))
-            }
+            if (current.isNotEmpty()) Btn("No room on this tablet") { model.useRoom("") }
         }
     }
     PinGate(gate) { gate = null }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** What the room shows of its area and what a tap switches there, for an admin to change: the room does well by
+ *  itself (Home Assistant's diagnostic and configuration entities are left out, a lock is only shown), and this is
+ *  for the rest. */
 @Composable
 private fun RoomEditor(model: WallModel, id: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var picks by remember { mutableStateOf<List<Pick>>(emptyList()) }
-    var ready by remember { mutableStateOf(id.isEmpty()) }
+    var ready by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    var areas by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var area by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var found by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var finding by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        if (id.isNotEmpty()) {
-            val r = model.ask("/api/ha/rooms/${enc(id)}?edit=1")
-            val o = if (r.status == 200) r.json() else null
-            if (o != null && !o.has("error") && o.optBoolean("enabled", true)) {
-                name = o.str("name")
-                picks = o.optJSONArray("items").objects().map { Pick(it.optString("id"), it.str("name"), it.str("text"), it.optBoolean("control")) }
-                ready = true
-            } else {
-                // without the room as it is, saving would empty it: nothing is saved from here
-                status = o?.str("error").orEmpty().ifEmpty { r.why.ifEmpty { "The room could not be read" } }
-            }
-        }
-        val a = model.ask("/api/ha/areas")
-        if (a.status == 200) areas = a.json()?.optJSONArray("areas").objects().filter { it.optInt("count") > 0 }
-    }
-    // what Home Assistant has in the area tapped, or by the words typed
-    LaunchedEffect(area, query) {
-        val q = query.trim()
-        if (area.isEmpty() && q.length < 2) {
-            found = emptyList()
-            return@LaunchedEffect
-        }
-        delay(350)
-        finding = true
-        try {
-            val r = model.ask("/api/ha/search?n=${if (area.isEmpty()) 50 else 200}&q=${enc(q)}&area=${enc(area)}")
-            found = if (r.status == 200) r.json()?.optJSONArray("items").objects() else emptyList()
-            if (r.status != 200) status = r.why
-        } finally {
-            finding = false
+        val r = model.ask("/api/ha/rooms/${enc(id)}?edit=1")
+        val o = if (r.status == 200) r.json() else null
+        if (o != null && !o.has("error") && o.optBoolean("enabled", true)) {
+            name = o.str("name")
+            picks = o.optJSONArray("items").objects().map { Pick(it.optString("id"), it.str("name"), it.str("text"), it.optString("how"), it.optBoolean("taps")) }
+            ready = true
+        } else {
+            // without the room as it is, saving would undo what was chosen: nothing is saved from here
+            status = o?.str("error").orEmpty().ifEmpty { r.why.ifEmpty { "The room could not be read" } }
         }
     }
 
     fun save() {
         if (!ready) return
-        if (name.isBlank()) {
-            status = "A name for the room, please"
-            return
-        }
         status = "Saving…"
-        val body = JSONObject().put("name", name.trim())
-            .put("entities", JSONArray(picks.map { JSONObject().put("id", it.id).put("control", it.control) }))
+        val said = JSONObject()
+        picks.forEach { said.put(it.id, it.how) }
         scope.launch {
-            val r = model.saveRoom(id, body)
-            val saved = r.json()?.optString("id").orEmpty()
-            if (r.ok && saved.isNotEmpty()) {
-                // a room made here is this tablet's; one changed here is shown again as it now is
-                if (id.isEmpty()) model.useRoom(saved) else if (saved == model.roomId.value) model.loadRoom()
+            val r = model.saveRoom(id, JSONObject().put("entities", said))
+            if (r.ok) {
+                if (id == model.roomId.value) model.loadRoom()
                 onBack()
             } else {
                 status = r.why.ifEmpty { "It was not saved" }
             }
         }
     }
+    fun set(pk: Pick, how: String) {
+        picks = picks.map { if (it.id == pk.id) it.copy(how = how) else it }
+    }
 
-    Panel(if (id.isEmpty()) "A new room" else "Change the room", onBack, width = 1100) {
+    Panel(name.ifEmpty { "The room" }, onBack, width = 1100) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(12))) {
-            Field(name, { name = it.take(40) }, "The room's name, e.g. Living room", Modifier.weight(1f), capitalize = true)
+            Text("What Home Assistant has in this room. To add or move a device, give it this area in Home Assistant.", Modifier.weight(1f),
+                color = DIM, fontSize = f(22), lineHeight = f(28))
             Btn("Save", on = ready) { save() }
-            if (id.isNotEmpty()) {
-                Btn(if (sure) "Really remove it" else "Remove the room", color = if (sure) Color(0xFF7A2A22) else null) {
-                    if (!sure) sure = true
-                    else scope.launch {
-                        val r = model.deleteRoom(id)
-                        if (r.ok) {
-                            if (id == model.roomId.value) model.useRoom("")
-                            onBack()
-                        } else status = r.why.ifEmpty { "It was not removed" }
-                    }
+            Btn(if (sure) "Really take it off" else "Off the displays", color = if (sure) Color(0xFF7A2A22) else null) {
+                if (!sure) sure = true
+                else scope.launch {
+                    val r = model.deleteRoom(id)
+                    if (r.ok) {
+                        if (id == model.roomId.value) model.useRoom("")
+                        onBack()
+                    } else status = r.why.ifEmpty { "It was not taken off" }
                 }
             }
         }
         if (status.isNotEmpty()) Line(status, 22, if (status == "Saving…") DIM else RED)
-
-        Head("IN THIS ROOM")
-        if (picks.isEmpty()) Line(if (ready) "Nothing yet: add from below." else "…", 24, DIM)
-        picks.forEachIndexed { i, pk ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
-                Column(Modifier.weight(1f)) {
-                    Line(pk.name, 26)
-                    Line(listOf(pk.id, pk.text).filter(String::isNotEmpty).joinToString("  ·  "), 18, DIM)
-                }
-                if (pk.id.substringBefore('.') in SWITCHED) {
-                    Btn(if (pk.control) "A tap switches it" else "Only shown", on = pk.control) {
-                        picks = picks.toMutableList().also { l -> l[i] = pk.copy(control = !pk.control) }
+        if (!ready && status.isEmpty()) Line("Asking Home Assistant…", 24, DIM)
+        for (shown in listOf(true, false)) {
+            val part = picks.filter { (it.how != "hide") == shown }
+            if (part.isEmpty()) continue
+            Head(if (shown) "IN THIS ROOM" else "LEFT OUT")
+            part.forEach { pk ->
+                key(pk.id) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(8))) {
+                        Column(Modifier.weight(1f)) {
+                            Line(pk.name, 26, if (shown) TEXT else DIM)
+                            Line(listOf(pk.id, pk.text).filter(String::isNotEmpty).joinToString("  ·  "), 18, DIM)
+                        }
+                        if (pk.taps) Btn("A tap switches it", on = pk.how == "tap") { set(pk, "tap") }
+                        Btn("Only shown", on = pk.how == "show") { set(pk, "show") }
+                        Btn("Left out", on = pk.how == "hide") { set(pk, "hide") }
                     }
                 }
-                Btn("↑") { if (i > 0) picks = picks.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) } }
-                Btn("Remove") { picks = picks.filterIndexed { j, _ -> j != i } }
-            }
-        }
-
-        Head("ADD")
-        if (areas.isNotEmpty()) {
-            Text("An area of Home Assistant shows what it has there; or search by name.", color = DIM, fontSize = f(22))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(p(8)), verticalArrangement = Arrangement.spacedBy(p(8))) {
-                areas.forEach { a ->
-                    val aid = a.optString("id")
-                    Btn(a.str("name"), on = area == aid) { area = if (area == aid) "" else aid }
-                }
-            }
-        }
-        Field(query, { query = it.take(60) }, "Search Home Assistant: lamp, thermostat, door…", Modifier.fillMaxWidth())
-        if (finding) Line("Asking Home Assistant…", 22, DIM)
-        val fresh = found.filter { f -> picks.none { it.id == f.optString("id") } }
-        if (!finding && fresh.isEmpty() && (area.isNotEmpty() || query.trim().length >= 2)) Line("Nothing more there", 22, DIM)
-        fresh.forEach { f ->
-            val fid = f.optString("id")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
-                Column(Modifier.weight(1f)) {
-                    Line(f.str("name"), 24)
-                    Line(listOf(fid, f.str("text")).filter(String::isNotEmpty).joinToString("  ·  "), 18, DIM)
-                }
-                Btn("Add") { picks = picks + Pick(fid, f.str("name"), f.str("text"), f.optString("domain") in SWITCHED_AT_FIRST) }
             }
         }
     }

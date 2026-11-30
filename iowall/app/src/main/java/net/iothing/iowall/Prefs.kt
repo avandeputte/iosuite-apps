@@ -112,6 +112,11 @@ object Prefs {
         set(v) = bool("speak", v)
 
     /** The room the tablet hangs in: one of the start page's Home Assistant rooms (its id), "" none yet. */
+    /** The tablet was given for a while (Kiosk.tablet): the tablet's count of starts when it was, -1 when it is not. */
+    var awayBoot: Int
+        get() = p.getInt("awayBoot", -1)
+        set(v) = int("awayBoot", v)
+
     var room: String
         get() = p.getString("room", "") ?: ""
         set(v) = str("room", v)

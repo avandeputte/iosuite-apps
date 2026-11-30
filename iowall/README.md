@@ -18,12 +18,13 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   (steps, rings, sleep), the papers to renew, the weather and the headlines. A view is there when the person signed
   in may see its app; Settings chooses which are swiped to; a view left alone for three minutes goes back to the
   wall. Money is never on the wall: it is read by whoever walks by.
-- **The tablet's room:** the things of Home Assistant in the room the tablet hangs in, as tiles: a light with its
-  brightness, a switch, the thermostat with − and +, a blind to open, stop and close, sensors to read. An admin makes
-  a room right on the tablet (Home › Room): a name, and what is in it, picked from one of Home Assistant's own areas
-  or by searching, each "a tap switches it" or "only shown". The rooms are kept on the start page, so every tablet
-  picks the one it is in. A room says what a tap may switch, so making or changing one asks for the PIN when one is
-  set.
+- **The tablet's room:** what Home Assistant has in the room the tablet hangs in, as tiles: a light with its
+  brightness, a switch, the thermostat with − and +, a blind to open, stop and close, sensors to read. The rooms are
+  Home Assistant's own areas, so there is nothing to keep twice: pick the tablet's room (Home › Room) and it shows
+  what people use there, without Home Assistant's diagnostic and configuration entities; a device given that area in
+  Home Assistant shows up by itself. Lights, switches, fans, players and thermostats are switched by a tap; a lock or
+  a cover is only shown until an admin says otherwise (Room › Change), where an entity can also be left out or shown
+  after all. An admin picking a room is what lets tablets switch in it, so that asks for the PIN when one is set.
 - **What plays:** a media player in the room shows what it plays, with its sleeve, where the track is, play, pause,
   next, previous and the volume; and on the wall itself as a small strip under the clock.
 - **A player of Music Assistant:** the tablet shows up in [Music Assistant](https://www.music-assistant.io/) (the
@@ -94,9 +95,12 @@ the screen stays on while it has power, and updates install by themselves.
 Home). The system's bars are hidden and the screen kept on, but a swipe from the edge shows them again and Android's
 own settings stay within reach: a wall, not a locked one. Updates then ask on the screen before they install.
 
-**Leaving the wall:** Settings on the wall (tap the background, then Settings) has *Android settings*, which lets go of
-the tablet until Home is pressed, and *Give the tablet back*, which makes it an ordinary tablet again (the app can
-then be removed). A PIN set there is asked before either, and before signing out.
+**Leaving the wall:** Settings on the wall (tap the background, then Settings) has *Leave the wall*: *A browser* opens
+one on the start page (the whole suite, its search box and bookmarks) and Home brings the wall back; *The tablet*
+gives the whole tablet for a while, its own home screen and every app, where Home stays on the tablet's side, until
+ioWall is opened from its apps or from Recents, or the tablet restarts. *Android settings* lets go of the tablet until
+Home is pressed, and *Give the tablet back* makes it an ordinary tablet again for good (the app can then be removed).
+A PIN set there is asked before each of these, and before signing out.
 
 ## Build it
 

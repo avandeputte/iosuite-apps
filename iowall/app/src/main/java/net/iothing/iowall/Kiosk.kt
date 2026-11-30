@@ -9,6 +9,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.UserManager
 import android.provider.Settings
@@ -36,8 +38,9 @@ const val TAG = "iowall"
  *
  * As the device owner: it is the home screen whatever is picked in Android's settings, the tablet is locked to it
  * (lock task: no Home, no Recents, no notifications, no status bar), there is no lock screen, the screen stays on while
- * powered, it starts again after a restart, and it updates itself without asking. Leaving it takes the PIN set in its
- * Settings (when one is set).
+ * powered, it starts again after a restart, and it updates itself without asking. Its Settings let go of the tablet
+ * for a browser, for Android's settings, or for the whole tablet for a while; that takes the PIN set there (when one
+ * is set).
  *
  * Without it (the app only picked as the home screen): the system bars are hidden and the screen kept on, but a swipe
  * from the edge still shows them, and Android's own Settings stay a few taps away.
@@ -94,6 +97,50 @@ object Kiosk {
         runCatching { a.stopLockTask() }
         if (isOwner(a)) runCatching { dpm(a).setStatusBarDisabled(admin(a), false) }
         runCatching { a.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    /** Lets go of the tablet for a browser, on the start page (the whole suite, its search box, its bookmarks); Home
+     *  brings the wall back, as from Android's settings. False: the tablet has no browser. */
+    fun browser(a: Activity): Boolean {
+        val page = Intent(Intent.ACTION_VIEW, Uri.parse(Prefs.server.ifEmpty { "https://duckduckgo.com" })).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { a.stopLockTask() }
+        if (isOwner(a)) runCatching { dpm(a).setStatusBarDisabled(admin(a), false) }
+        return runCatching { a.startActivity(page) }.onFailure { Log.w(TAG, "browser", it) }.isSuccess
+    }
+
+    private fun boots(c: Context): Int = runCatching { Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT) }.getOrDefault(0)
+
+    /** The tablet's own home screen, which the wall stands in front of: the launcher that came with it. */
+    private fun ownHome(a: Activity): Boolean {
+        val homes = a.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+        // not the wall itself, and not the stand-in Android's settings show while the tablet starts
+        val other = homes.map { it.activityInfo }.firstOrNull { it.packageName != a.packageName && it.packageName != "com.android.settings" } ?: return false
+        return runCatching {
+            a.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setClassName(other.packageName, other.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        }.onFailure { Log.w(TAG, "the tablet's own home screen", it) }.isSuccess
+    }
+
+    /** Gives the whole tablet for a while: its own home screen and every app on it, and Home goes there, not to the
+     *  wall. The wall is back when ioWall is opened from the apps or from Recents, and when the tablet restarts.
+     *  False: the tablet has no home screen but the wall. */
+    fun tablet(a: Activity): Boolean {
+        runCatching { a.stopLockTask() }
+        if (isOwner(a)) runCatching { dpm(a).setStatusBarDisabled(admin(a), false) }
+        Prefs.awayBoot = boots(a)
+        if (ownHome(a)) return true
+        Prefs.awayBoot = -1
+        return false
+    }
+
+    /** Called as the wall comes to the front. True: the tablet was given for a while and this was only a press of
+     *  Home, which goes on to the tablet's own home screen; the wall stays away. Anything else that brings the wall to
+     *  the front (its icon, Recents, a restart of the tablet) ends the while. */
+    fun stillAway(a: Activity, fromHome: Boolean): Boolean {
+        if (Prefs.awayBoot < 0) return false
+        if (fromHome && Prefs.awayBoot == boots(a) && ownHome(a)) return true
+        Prefs.awayBoot = -1
+        return false
     }
 
     /** Gives the tablet back: no longer the device owner (every rule above is lifted), so the app can be removed. */

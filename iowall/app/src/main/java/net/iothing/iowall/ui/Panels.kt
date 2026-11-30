@@ -359,8 +359,14 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
             else "Not locked: the wall is only an app here. Make it the device owner from a computer (README) to lock the tablet to it.") {
             Btn("Android settings") { guarded { onClose(); Kiosk.leave(activity) } }
         }
-        SetRow("PIN", if (Prefs.pin.isEmpty()) "None: anyone at the tablet can sign out, open Android's settings or unlock it. Type one to ask for it first."
-            else "Asked before signing out, Android's settings and unlocking.") {
+        SetRow("Leave the wall", "A browser opens on the start page, and Home brings the wall back. The tablet: its own home screen and all its apps, until ioWall is opened there again.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(p(10))) {
+                Btn("A browser") { guarded { onClose(); if (!Kiosk.browser(activity)) model.toast.value = "This tablet has no browser" } }
+                Btn("The tablet") { guarded { onClose(); if (!Kiosk.tablet(activity)) model.toast.value = "This tablet has no home screen of its own" } }
+            }
+        }
+        SetRow("PIN", if (Prefs.pin.isEmpty()) "None: anyone at the tablet can sign out, leave the wall or unlock it. Type one to ask for it first."
+            else "Asked before signing out, leaving the wall, Android's settings and unlocking.") {
             Row(horizontalArrangement = Arrangement.spacedBy(p(10)), verticalAlignment = Alignment.CenterVertically) {
                 if (Prefs.pin.isEmpty()) {
                     Field(newPin, { newPin = it.filter(Char::isDigit).take(8) }, "New PIN", Modifier.width(p(220)),

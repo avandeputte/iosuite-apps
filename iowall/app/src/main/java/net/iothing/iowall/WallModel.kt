@@ -181,8 +181,7 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         if (id != Prefs.room) return
         if (o == null) {
             roomWhy.value = when {
-                r.why == "No such room" -> "This tablet's room is no longer on the start page. Choose one again."
-                r.status == 404 || r.status == 405 -> "The start page has no rooms yet: it needs its update first."
+                r.status == 404 -> "This tablet's room is not in Home Assistant any more. Choose one again."
                 else -> r.why.ifEmpty { "No answer" }
             }
             if (r.status in 400..499) room.value = null
@@ -239,11 +238,12 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { answered(id, withContext(Dispatchers.IO) { Api.post("/api/ha/$id/set", body) }) }
     }
 
-    // what the room's panel asks: the rooms, one to change, Home Assistant's areas and what is in them
+    // what the room's panel asks: Home Assistant's areas as rooms, and one to change
     suspend fun ask(path: String): Reply = withContext(Dispatchers.IO) { Api.get(path) }
 
+    /** An admin puts the room (an area of Home Assistant) on the displays, or says how it has its entities. */
     suspend fun saveRoom(id: String, body: JSONObject): Reply = withContext(Dispatchers.IO) {
-        if (id.isEmpty()) Api.post("/api/ha/rooms", body) else Api.request("PUT", "/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8"), body.toString())
+        Api.request("PUT", "/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8"), body.toString())
     }
 
     suspend fun deleteRoom(id: String): Reply = withContext(Dispatchers.IO) { Api.request("DELETE", "/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8")) }

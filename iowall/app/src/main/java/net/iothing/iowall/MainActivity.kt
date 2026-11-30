@@ -1,6 +1,7 @@
 package net.iothing.iowall
 
 import android.Manifest
+import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        fromHome = intent?.hasCategory(Intent.CATEGORY_HOME) == true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
@@ -65,8 +67,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The wall came to the front by a press of Home (the tablet's home screen is the wall). */
+    private var fromHome = false
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        fromHome = intent.hasCategory(Intent.CATEGORY_HOME)
+    }
+
     override fun onResume() {
         super.onResume()
+        // the tablet was given for a while (Settings › Leave the wall): Home goes to its own home screen
+        val home = fromHome
+        fromHome = false
+        if (Kiosk.stillAway(this, home)) return
         hideBars()
         Kiosk.apply(this)
         Kiosk.lock(this)
