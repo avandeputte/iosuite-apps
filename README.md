@@ -14,9 +14,14 @@ Each app is a folder of this repository and builds on its own. The servers they 
 | [`iorecipe/`](iorecipe/) | ioRecipe | iPhone, iPad: the family's recipes, to cook from | [iorecipe](https://github.com/avandeputte/iosuite/tree/main/iorecipe) |
 | [`iomoney/`](iomoney/) | ioMoney | iPhone, iPad: the household's accounts, spending and bills | [iomoney](https://github.com/avandeputte/iosuite/tree/main/iomoney) |
 
-ioPix is on the App Store:
+On the App Store:
 
-<a href="https://apple.co/3XBqfTQ"><img src="images/app-store-badge.svg" alt="Download ioPix on the App Store" height="40"></a>
+| App | Download |
+|---|---|
+| ioPix | <a href="https://apple.co/3XBqfTQ"><img src="images/app-store-badge.svg" alt="Download ioPix on the App Store" height="40"></a> |
+| ioNote | <a href="https://apps.apple.com/app/ionote/id6828201341"><img src="images/app-store-badge.svg" alt="Download ioNote on the App Store" height="40"></a> |
+| ioHealthSync | <a href="https://apps.apple.com/app/iohealthsync/id6832069715"><img src="images/app-store-badge.svg" alt="Download ioHealthSync on the App Store" height="40"></a> |
+| ioStart | <a href="https://apps.apple.com/app/iostart/id6834241241"><img src="images/app-store-badge.svg" alt="Download ioStart on the App Store" height="40"></a> |
 
 ## Build
 

@@ -4,6 +4,8 @@ Save anything from the clipboard as a searchable note, on your Mac, iPhone and i
 your own [ioNote server](https://github.com/avandeputte/iosuite/tree/main/ionote).
 A sibling of iopix: the same two-tone name ("io" in gold), with its own deep-teal note-card icon.
 
+<a href="https://apps.apple.com/app/ionote/id6828201341"><img src="../images/app-store-badge.svg" alt="Download ioNote on the App Store" height="40"></a>
+
 - **Inbox**: everything you copy (text, images, files) and every screenshot you take lands in the Inbox,
   newest first. Pick what's worth keeping and click **Save as Note** (⌘↩). The Inbox stays on this Mac.
 - **Right-click › Save to ioNote**: select text in any app and save it straight to your notes.

@@ -5,6 +5,8 @@ Copies your Apple Health data, all of it or just the types you pick, to your own
 top of it. Nothing goes through a cloud service: the phone uploads straight to your server, over HTTPS behind your
 reverse proxy or plain HTTP on your own network.
 
+<a href="https://apps.apple.com/app/iohealthsync/id6832069715"><img src="../images/app-store-badge.svg" alt="Download ioHealthSync on the App Store" height="40"></a>
+
 Health data only exists on the iPhone (on macOS, `HKHealthStore.isHealthDataAvailable()` is always `false`), which is
 why the app is iPhone only.
 

@@ -5,6 +5,8 @@
 bookmarks, a tab each. The app opens on Today, which has a large button for the news (with how many articles are
 unread) and one for the bookmarks on top.
 
+<a href="https://apps.apple.com/app/iostart/id6834241241"><img src="../images/app-store-badge.svg" alt="Download ioStart on the App Store" height="40"></a>
+
 ## Today
 
 What the start page's Today card lists (`/dav/ext/today`), with what you switched off there (Customize) left out here too:
