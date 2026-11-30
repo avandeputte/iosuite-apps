@@ -255,6 +255,9 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
             Stepper("${Prefs.dayBright}%", { Prefs.dayBright = (Prefs.dayBright - 10).coerceAtLeast(10); changed() },
                 { Prefs.dayBright = (Prefs.dayBright + 10).coerceAtMost(100); changed() })
         }
+        SetRow("Follow the room's light", "By day the screen is as bright as the room, up to the brightness above.") {
+            Btn(if (Prefs.autoBright) "On" else "Off", on = Prefs.autoBright) { Prefs.autoBright = !Prefs.autoBright; changed() }
+        }
         SetRow("Night", if (Prefs.nightFrom == Prefs.nightTo) "No night" else "From ${clockText(Prefs.nightFrom, 0)} to ${clockText(Prefs.nightTo, 0)}") {
             Row(horizontalArrangement = Arrangement.spacedBy(p(16))) {
                 Stepper(clockText(Prefs.nightFrom, 0), { Prefs.nightFrom = (Prefs.nightFrom + 23) % 24; changed() }, { Prefs.nightFrom = (Prefs.nightFrom + 1) % 24; changed() })

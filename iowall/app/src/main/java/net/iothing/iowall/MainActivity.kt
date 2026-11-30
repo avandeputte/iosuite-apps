@@ -1,6 +1,10 @@
 package net.iothing.iowall
 
 import android.Manifest
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -106,7 +110,7 @@ class MainActivity : ComponentActivity() {
     private fun night() {
         val touched = System.currentTimeMillis() - lastTouch < 30_000
         val atNight = inNight() && !touched && Alarms.ringing.value == null
-        val pct = if (atNight) Prefs.nightBright else Prefs.dayBright
+        val pct = if (atNight) Prefs.nightBright else if (Prefs.autoBright && lux >= 0) (Prefs.dayBright * roomFactor()).toInt() else Prefs.dayBright
         val lp = window.attributes
         val want = if (atNight && pct == 0) 0.01f else (pct.coerceIn(1, 100) / 100f)
         if (lp.screenBrightness != want) {
@@ -114,6 +118,39 @@ class MainActivity : ComponentActivity() {
             window.attributes = lp
         }
         dark.value = atNight && pct == 0
+    }
+
+    // ------------------------------------------------------------------ the room's light
+
+    /** The room's light in lux, smoothed; -1 until the sensor has spoken (or when the tablet has none). */
+    private var lux = -1f
+    private val light = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val v = e.values[0]
+            lux = if (lux < 0) v else lux * 0.8f + v * 0.2f
+        }
+
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    }
+
+    /** How much of the day's brightness the room asks for: a dark room a fifth, a bright one all of it. */
+    private fun roomFactor(): Float = when {
+        lux < 3f -> 0.2f
+        lux < 20f -> 0.35f
+        lux < 80f -> 0.55f
+        lux < 300f -> 0.8f
+        else -> 1f
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val sm = getSystemService(SensorManager::class.java)
+        sm.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sm.registerListener(light, it, SensorManager.SENSOR_DELAY_NORMAL) }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        getSystemService(SensorManager::class.java).unregisterListener(light)
     }
 
     /** At 3 AM: a newer build, when Settings allows it. */

@@ -32,6 +32,27 @@ object Api {
     fun get(path: String, base: String? = null) = request("GET", path, null, base)
     fun post(path: String, body: JSONObject? = JSONObject(), base: String? = null) = request("POST", path, body?.toString(), base)
 
+    /** A stream of server-sent events: [onData] gets each event's data until the start page ends it, an error does, or
+     *  [going] says to stop (looked at when a line comes: the start page sends one at least every 20 seconds). */
+    fun events(path: String, going: () -> Boolean, onData: (String) -> Unit) {
+        val c = URL(Prefs.server + path).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 10_000
+            c.readTimeout = 60_000
+            c.setRequestProperty("Accept", "text/event-stream")
+            c.setRequestProperty("Authorization", "Bearer ${Prefs.token}")
+            if (c.responseCode != 200) return
+            c.inputStream.bufferedReader().use { r ->
+                while (going()) {
+                    val line = r.readLine() ?: break
+                    if (line.startsWith("data:")) onData(line.substring(5).trim())
+                }
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** A body that is not JSON: a recording. */
     fun postBytes(path: String, bytes: ByteArray, type: String) = request("POST", path, null, null, null, bytes, type)
 

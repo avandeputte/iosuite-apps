@@ -8,7 +8,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -70,6 +73,7 @@ class WallModel(app: Application) : AndroidViewModel(app) {
 
     private var feedJob: Job? = null
     private var photoJob: Job? = null
+    private var liveJob: Job? = null
     private var photoIndex = -1
     private val skipNow = MutableStateFlow(0)
 
@@ -90,6 +94,7 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         Prefs.forgetSignIn()
         feedJob?.cancel()
         photoJob?.cancel()
+        liveJob?.cancel()
         _feed.value = null
         _photo.value = null
         views.value = emptyList()
@@ -110,6 +115,39 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         }
         photoJob?.cancel()
         photoJob = viewModelScope.launch { photos() }
+        liveJob?.cancel()
+        liveJob = viewModelScope.launch(Dispatchers.IO) { live() }
+    }
+
+    // ------------------------------------------------------------------ the house, as it changes
+
+    /** Home Assistant's tiles follow the house within a second (the start page's /api/ha/events), not at the next
+     *  feed: a light switched at the wall, or anywhere else, shows at once. */
+    private suspend fun live() {
+        while (currentCoroutineContext().isActive) {
+            if (_feed.value?.home == null) {
+                delay(30_000)
+                continue
+            }
+            val ctx = currentCoroutineContext()
+            runCatching {
+                Api.events("/api/ha/events", { ctx.isActive && _signedIn.value }) { data ->
+                    runCatching { JSONObject(data) }.getOrNull()?.let(::house)
+                }
+            }
+            delay(10_000)
+        }
+    }
+
+    private fun house(o: JSONObject) {
+        val by = o.optJSONArray("items").objects().associateBy { it.optString("id") }
+        _feed.update { f ->
+            val h = f?.home ?: return@update f
+            f.copy(home = h.copy(items = h.items.map { it ->
+                val n = by[it.id] ?: return@map it
+                it.copy(text = n.str("text").ifEmpty { n.str("state") }, on = if (n.has("on") && !n.isNull("on")) n.optBoolean("on") else null)
+            }))
+        }
     }
 
     fun refresh() {

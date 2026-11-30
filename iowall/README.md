@@ -1,0 +1,101 @@
+# ioWall
+
+*The start page's wall on an Android tablet that does nothing else.*
+
+An app that puts the wall of the [start page](https://github.com/avandeputte/iosuite/tree/main/iostart) (`#/wall`) on
+a tablet, on power and always on, and takes the tablet over: it is the home screen, nothing else can be opened, and it
+is back after a restart. It does what the [firmware for the ESP32-P4 screens](https://github.com/avandeputte/iosuite/tree/main/devices/tab5-wall)
+does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
+
+- **The wall:** clock and date, the weather now with the coming hours and days and a rain note, today's events with
+  their places ("6:00 PM Dinner @ Nan Xiang Dumpling") and the week's (a tap on Week), birthdays, today's tasks, Home
+  Assistant tiles, and ioPix photos behind it all, one fading into the next (or a sky, or black: the start page's
+  wall setting).
+- **Views a swipe away:** the calendar's coming days, today's tasks, money (the week's bills, accounts running
+  low), health (steps, rings, sleep), the papers to renew and the weather. A view is there when the person signed in
+  may see its app; Settings chooses which are swiped to; a view left alone for three minutes goes back to the wall.
+- **Touch:** tap an event for its details and who it is for, tick a task done, tap a Home Assistant tile to switch it,
+  tap the background for the bar and again for the next photo. The bar adds a task or an event, makes the photo a
+  favorite in ioPix, and opens the timers, the alarms and Settings.
+- **"Hey Jarvis":** say it, wait for the beep, and ask Home Assistant's assistant; the answer is shown and said
+  aloud. The wake word is heard on the tablet itself, so nothing is sent anywhere until it is said. The microphone
+  button on the bar asks without the wake word. It needs the assistant turned on in the start page's Settings ›
+  Home Assistant.
+- **Timers and an alarm clock** (four of each; alarms by weekday or once, snooze), on the tablet's speaker.
+- **Night:** dims from 22:00 to 06:00 by default (or goes black); a touch lights it for 30 seconds.
+- **Updates itself** at 3 AM from the release [`iowall-latest`](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest)
+  (Settings turns that off, and has "Check and update").
+
+## Install it
+
+The wall can only lock the tablet to itself as its *device owner*, and Android lets an app be made that only on a
+tablet with no account on it. So: a tablet fresh from a factory reset, and a computer with
+[adb](https://developer.android.com/tools/releases/platform-tools) once.
+
+1. Reset the tablet (Settings › System › Reset options › Erase all data). In the set-up that follows, join the
+   Wi-Fi and **skip signing in to a Google account**, and skip the screen lock.
+2. Turn on USB debugging: Settings › About tablet, tap *Build number* seven times; then Settings › System ›
+   Developer options › USB debugging. Connect the tablet to the computer and allow it on the tablet's screen.
+3. From the computer, with `iowall.apk` from the [release](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest):
+
+   ```sh
+   adb install iowall.apk
+   adb shell dpm set-device-owner net.iothing.iowall/.AdminReceiver
+   adb shell am start -n net.iothing.iowall/.MainActivity
+   ```
+
+   `set-device-owner` answers "Success". When it says there are accounts on the device, an account was added in
+   step 1: remove it in Settings › Passwords & accounts (or reset again).
+4. On the tablet: type the start page's address (`192.168.1.20:8600`, or `https://start.example.com` when no sign-in
+   page such as Cloudflare Access stands in front of it), then let it in: scan the QR code with your phone, or open
+   the start page at `#/pair` and type the code. Or sign in on the tablet with your name and password. The tablet
+   gets an app password of yours ("Wall display (Pixel Tablet)", in the start page's Settings › Account), so it sees
+   what you see. Remove that password and the tablet goes back to setting up.
+5. USB debugging can be turned off again (Settings on the wall › Android settings).
+
+From then on the tablet starts into the wall, Home and Recents do nothing, there is no status bar and no lock screen,
+the screen stays on while it has power, and updates install by themselves.
+
+**Without a reset** the app can still be installed and picked as the home app (Android asks at the first press of
+Home). The system's bars are hidden and the screen kept on, but a swipe from the edge shows them again and Android's
+own settings stay within reach: a wall, not a locked one. Updates then ask on the screen before they install.
+
+**Leaving the wall:** Settings on the wall (tap the background, then Settings) has *Android settings*, which lets go of
+the tablet until Home is pressed, and *Give the tablet back*, which makes it an ordinary tablet again (the app can
+then be removed). A PIN set there is asked before either, and before signing out.
+
+## Build it
+
+Android Studio opens the folder as it is. From a shell, with a JDK 17 and the Android SDK (`ANDROID_HOME`):
+
+```sh
+cd iowall
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
+```
+
+A build made by hand is version `dev` and never updates itself. `.github/workflows/iowall.yml` builds every pull
+request that changes this folder and, on main, publishes the release the tablets update from; its builds are
+`1.<the workflow's run number>`. Every published build is signed with one key, kept in the repository's secrets
+(`tools/make-signing-key.sh` makes it): Android installs a build over another only when both are signed alike.
+
+| File | What |
+|---|---|
+| `MainActivity.kt` | the one screen: full screen, kept on, the night's brightness, the tick behind timers and updates |
+| `Kiosk.kt` | the device owner's rules: home screen, pinned, no lock screen, back after a restart |
+| `Prefs.kt` | what is kept across restarts |
+| `Api.kt` | HTTP to the start page with the tablet's app password |
+| `Feed.kt` | the start page's wall feed (`/api/wall/feed`) |
+| `WallModel.kt` | the feed every minute, the photos (`/api/wall/photo/<id>.jpg`), the views' data (`/api/trmnl/<screen>`), the taps |
+| `Alarms.kt` | timers, alarms, their sound |
+| `Voice.kt` | the wake word, the question, the answer (`/api/ha/assist/audio`) |
+| `Updater.kt` | updates from the release `iowall-latest` |
+| `ui/` | the screens (Jetpack Compose), laid out for 1280 across as the firmware's are; `p()` brings each size to the tablet's screen |
+
+The server side is in the start page: `iostart/wall.py`.
+
+## The wake word
+
+"Hey Jarvis" is recognized by [openWakeWord](https://github.com/dscripka/openWakeWord)'s model of that name, run with
+LiteRT. The app does not carry the models: it fetches three files (about 4 MB) from that project's release the first
+time listening is turned on. They are licensed
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (not for commercial use).
