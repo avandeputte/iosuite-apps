@@ -60,10 +60,12 @@ private fun JSONObject.list(k: String): List<JSONObject> = optJSONArray(k).objec
 fun ViewFrame(title: String, now: ZonedDateTime, actions: @Composable RowScope.() -> Unit = {}, content: @Composable BoxScope.() -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = p(48)).padding(top = p(18), bottom = p(44))) {
         Row(Modifier.fillMaxWidth().height(p(64)), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = TEXT, fontSize = f(46), fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = SHADE))
-            Row(Modifier.weight(1f).padding(horizontal = p(24)), verticalAlignment = Alignment.CenterVertically,
+            // a long name (a room's) is cut before it pushes the rest off the screen
+            Text(title, Modifier.weight(1f, fill = false), color = TEXT, fontSize = f(46), fontWeight = FontWeight.Light, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = SHADE))
+            Row(Modifier.padding(horizontal = p(24)), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(p(10)), content = actions)
+            Box(Modifier.weight(1f))
             Line(now.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)), 24, DIM, Modifier.padding(end = p(16)))
             Text(clockText(now.hour, now.minute), color = TEXT, fontSize = f(40), fontWeight = FontWeight.Light, maxLines = 1,
                 style = TextStyle(shadow = SHADE))
