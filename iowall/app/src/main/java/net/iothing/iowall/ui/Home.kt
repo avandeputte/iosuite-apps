@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,6 +90,8 @@ import kotlin.math.roundToInt
 
 private val RUN_ONCE = setOf("scene", "script", "button", "input_button", "automation")
 private val LIT = setOf("light", "switch", "fan", "input_boolean", "humidifier", "media_player", "vacuum", "siren")
+
+private val GONE = setOf("unavailable", "missing", "unknown")
 
 private val TILE = Color(0xB3141C28)
 private val TILE_ON = Color(0xF0FFD36B)
@@ -163,10 +166,13 @@ private fun RoomBody(model: WallModel, r: JSONObject, why: String) {
     val room = r.str("name")
     if (items.isEmpty()) return Message(why.ifEmpty { "Nothing in this room yet. Tap Room, top left, to add its lights, switches and sensors." })
     val player = playingIn(r)
-    val rest = items.filter { it.optString("id") != player?.optString("id") }
+    // what does not answer goes last: it has nothing to say and nothing to tap
+    val rest = items.filter { it.optString("id") != player?.optString("id") }.sortedBy { it.optString("state") in GONE }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(28))) {
         if (player != null) PlayerCard(model, player, room, Modifier.width(p(380)).fillMaxHeight())
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(p(12))) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).fillMaxHeight().then(if (scroll.canScrollForward) Modifier.fadeBottom(0.9f) else Modifier).verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(p(12))) {
             if (why.isNotEmpty()) Line(why, 22, RED)
             // four across, three beside what plays
             val width = if (player != null) 249 else 285
@@ -219,7 +225,7 @@ private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int) {
     val id = it.optString("id")
     val domain = it.optString("domain")
     val isOn = it.has("on") && !it.isNull("on") && it.optBoolean("on")
-    val gone = it.optString("state") in setOf("unavailable", "missing", "unknown")
+    val gone = it.optString("state") in GONE
     val may = it.optBoolean("control") && !gone
     val lit = isOn && domain in LIT
     val name = short(it.str("name"), room)
@@ -241,7 +247,10 @@ private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
             Icon(iconOf(domain, it.str("class")), null, Modifier.size(p(30)), tint = if (lit) INK else if (isOn) SUNNY else DIM)
-            Line(name, 24, main, Modifier.weight(1f), weight = FontWeight.SemiBold)
+            // a tile with nothing to set under its name has room for a name of two lines ("Air quality monitor carbon dioxide")
+            val set = may && ((domain == "light" && light?.optBoolean("dims") == true) || climate != null || cover != null)
+            Text(name, Modifier.weight(1f), color = if (gone) DIM else main, fontSize = f(24), lineHeight = f(28), fontWeight = FontWeight.SemiBold,
+                maxLines = if (set) 1 else 2, overflow = TextOverflow.Ellipsis)
         }
         Line(it.str("text"), 22, second, Modifier.padding(top = p(4)))
         Box(Modifier.weight(1f))
@@ -414,7 +423,9 @@ fun RoomPanel(model: WallModel, onClose: () -> Unit) {
             else -> {
                 why = ""
                 // the rooms with something to show first; an empty area of Home Assistant is no use on a wall
+                // this tablet's room first (it is the one to change), then the others as Home Assistant names them
                 rooms = o.optJSONArray("rooms").objects().filter { it.optInt("count") > 0 || it.optString("id") == current }
+                    .sortedBy { it.optString("id") != current }
                 canEdit = o.optBoolean("canEdit")
             }
         }
@@ -459,7 +470,7 @@ fun RoomPanel(model: WallModel, onClose: () -> Unit) {
                 SetRow(r.str("name"), note) {
                     Row(horizontalArrangement = Arrangement.spacedBy(p(10))) {
                         Btn(if (id == current) "Shown here" else "Show here", on = id == current) { show(r) }
-                        if (canEdit && r.optBoolean("on")) Btn("Change") { guarded { editing = id } }
+                        if (canEdit && r.optBoolean("on")) Btn("Choose what it shows") { guarded { editing = id } }
                     }
                 }
             }

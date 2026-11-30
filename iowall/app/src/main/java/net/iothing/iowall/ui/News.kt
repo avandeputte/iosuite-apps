@@ -25,13 +25,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,11 +126,7 @@ fun NewsView(model: WallModel, now: ZonedDateTime, open: (Open) -> Unit) {
                 }
             }
             // the others, down the side; the list fades out at the bottom, which says there is more under it
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(Brush.verticalGradient(0.88f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-                },
+            LazyColumn(Modifier.weight(1f).fillMaxHeight().fadeBottom(),
                 contentPadding = PaddingValues(bottom = p(56)), verticalArrangement = Arrangement.spacedBy(p(10))) {
                 items(news.drop(1), key = { it.optString("id") }) { x ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(p(16))).background(Color(0x73000000)).clickable { open(Open.Article(x)) }

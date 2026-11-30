@@ -23,7 +23,7 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   Home Assistant's own areas, so there is nothing to keep twice: pick the tablet's room (Home › Room) and it shows
   what people use there, without Home Assistant's diagnostic and configuration entities; a device given that area in
   Home Assistant shows up by itself. Lights, switches, fans, players and thermostats are switched by a tap; a lock or
-  a cover is only shown until an admin says otherwise (Room › Change), where an entity can also be left out or shown
+  a cover is only shown until an admin says otherwise (Room › Choose what it shows), where an entity can also be left out or shown
   after all. An admin picking a room is what lets tablets switch in it, so that asks for the PIN when one is set.
 - **What plays:** a media player in the room shows what it plays, with its sleeve, where the track is, play, pause,
   next, previous and the volume; and on the wall itself as a small strip under the clock.

@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import net.iothing.iowall.Feed
@@ -76,9 +77,7 @@ fun CalendarView(model: WallModel, feed: Feed?, now: ZonedDateTime, open: (Open)
     val last = start.plusDays(weeks * 7L - 1)
     val title = when {
         shown != null -> shown.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
-        start.month == last.month -> start.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
-        else -> start.format(DateTimeFormatter.ofPattern(if (start.year == last.year) "MMMM" else "MMMM yyyy", Locale.US)) + " – " +
-            last.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+        else -> start.format(DateTimeFormatter.ofPattern("MMM d", Locale.US)) + " – " + last.format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
     }
     // asked for when it comes on screen and when it has grown old; asked again at once after something was added
     LaunchedEffect(start) {
@@ -97,9 +96,10 @@ fun CalendarView(model: WallModel, feed: Feed?, now: ZonedDateTime, open: (Open)
     val canAdd = feed?.can?.addEvent == true
 
     ViewFrame(title, now, actions = {
-        // from the weeks ahead, back is this month whole (its days gone by too) and on is the next one
-        Tab("‹", false) { month = shown?.minusMonths(1) ?: YearMonth.from(today) }
-        Tab("›", false) { month = (shown ?: YearMonth.from(today)).plusMonths(1) }
+        // from the weeks ahead, back is the month with the days gone by and on is the month after the last day shown
+        // (never a month whose weeks are the very ones on screen: on the 30th the weeks ahead are next month's)
+        Tab("‹", false) { month = shown?.minusMonths(1) ?: YearMonth.from(start.minusDays(1)) }
+        Tab("›", false) { month = shown?.plusMonths(1) ?: YearMonth.from(last.plusDays(1)) }
         if (shown != null || picked != today) {
             Tab("Today", false) {
                 month = null
@@ -144,7 +144,9 @@ fun CalendarView(model: WallModel, feed: Feed?, now: ZonedDateTime, open: (Open)
                         }
                         out
                     }
-                    Column(Modifier.fillMaxWidth().weight(1f).padding(top = p(10)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(p(6))) {
+                    val scroll = rememberScrollState()
+                    Column(Modifier.fillMaxWidth().weight(1f).padding(top = p(10)).then(if (scroll.canScrollForward) Modifier.fadeBottom(0.86f) else Modifier)
+                        .verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(p(6))) {
                         if (events.isEmpty()) Line(if (picked == today) "Nothing more today" else "Nothing on", 24, DIM, Modifier.padding(top = p(8)))
                         events.forEach { ev -> DayEvent(ev) { open(Open.Event(ev)) } }
                         if (next.isNotEmpty()) {
@@ -179,11 +181,13 @@ private fun DayCell(day: LocalDate, events: List<WallEvent>, inMonth: Boolean, t
             fontWeight = if (today || day.dayOfMonth == 1) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         val show = if (events.size > lines) lines - 1 else events.size
         events.take(show).forEach { ev ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(4))) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(p(4))) {
                 // whose it is comes first, where the eye looks for it; an event of nobody's has its calendar's colour
                 if (ev.who.isEmpty()) Box(Modifier.width(p(4)).height(p(17)).clip(RoundedCornerShape(50)).background(ev.color?.let { Color(it) } ?: ACCENT))
                 else ev.who.take(2).forEach { Initial(it) }
-                Line(ev.title, 18, if (inMonth) TEXT else DIM, Modifier.weight(1f))
+                // a day with one event alone has room for its words on two lines
+                Text(ev.title, Modifier.weight(1f), color = if (inMonth) TEXT else DIM, fontSize = f(18), lineHeight = f(22),
+                    maxLines = if (events.size == 1 && lines >= 3) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (events.size > show) Line("+${events.size - show} more", 15, DIM)

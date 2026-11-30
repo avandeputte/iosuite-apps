@@ -36,6 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -195,6 +199,13 @@ fun WxIcon(k: Wx, size: Int, modifier: Modifier = Modifier) {
 }
 
 // ------------------------------------------------------------------ a panel over the wall
+
+/** What scrolls fades out at the bottom, which says there is more under it (give the list that much room at its end). */
+fun Modifier.fadeBottom(from: Float = 0.88f): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(Brush.verticalGradient(from to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    }
 
 /** A card in the middle of the screen, the wall darkened behind it; a tap outside or Back closes it. */
 @Composable
