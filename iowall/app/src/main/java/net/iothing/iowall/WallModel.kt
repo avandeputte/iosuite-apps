@@ -35,9 +35,12 @@ data class Shown(val photo: Photo, val image: ImageBitmap, val favorite: Boolean
 data class ViewKind(val key: String, val name: String)
 
 val VIEW_KINDS = listOf(
-    ViewKind("calendar", "Calendar"), ViewKind("tasks", "Tasks"), ViewKind("health", "Health"),
-    ViewKind("docs", "Documents"), ViewKind("weather", "Weather"),
+    ViewKind("home", "Home"), ViewKind("calendar", "Calendar"), ViewKind("tasks", "Tasks"), ViewKind("health", "Health"),
+    ViewKind("docs", "Documents"), ViewKind("weather", "Weather"), ViewKind("news", "Headlines"),
 )
+
+/** How many days a month's grid has: six weeks. */
+const val GRID_DAYS = 42
 
 /**
  * What the wall shows and does, off the screen's thread: the feed every minute (as feed.c), the photos one after
@@ -76,9 +79,36 @@ class WallModel(app: Application) : AndroidViewModel(app) {
     var screenW = 1280
     var screenH = 800
 
+    /** The tablet's room (the start page's /api/ha/rooms/<id>): its Home Assistant things with their state. */
+    val room = MutableStateFlow<JSONObject?>(null)
+    val roomWhy = MutableStateFlow("")
+    val roomId = MutableStateFlow(Prefs.room)
+
+    /** The Home view is on screen: its things are asked for every two seconds, not every eight. */
+    @Volatile var roomShown = false
+    private var roomHold = 0L   // a tap's answer is on screen: an older copy does not replace it until then
+
+    /** The calendar by day, for each month's grid asked for (keyed by the grid's first day). */
+    val months = MutableStateFlow<Map<String, Map<String, List<WallEvent>>>>(emptyMap())
+    private val monthAt = mutableMapOf<String, Long>()
+
+    /** The start page's weather in full (/api/weather), for the Weather view. */
+    val weather = MutableStateFlow<JSONObject?>(null)
+    private var weatherAt = 0L
+    val radar = MutableStateFlow<Radar?>(null)
+    private var radarAt = 0L
+
+    /** The newest articles of the person's feeds. */
+    val news = MutableStateFlow<List<JSONObject>>(emptyList())
+    val newsWhy = MutableStateFlow("")
+    private var newsAt = 0L
+
+    private val pictures = LinkedHashMap<String, ImageBitmap>()
+
     private var feedJob: Job? = null
     private var photoJob: Job? = null
     private var liveJob: Job? = null
+    private var roomJob: Job? = null
     private var photoIndex = -1
     private val skipNow = MutableStateFlow(0)
 
@@ -93,6 +123,7 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         setupWhy.value = ""
         _signedIn.value = true
         start()
+        Music.sync(getApplication<Application>())
     }
 
     fun signOut(why: String = "") {
@@ -100,6 +131,9 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         feedJob?.cancel()
         photoJob?.cancel()
         liveJob?.cancel()
+        roomJob?.cancel()
+        Music.sync(getApplication<Application>())
+        room.value = null
         _feed.value = null
         _photo.value = null
         views.value = emptyList()
@@ -122,6 +156,206 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         photoJob = viewModelScope.launch { photos() }
         liveJob?.cancel()
         liveJob = viewModelScope.launch(Dispatchers.IO) { live() }
+        roomJob?.cancel()
+        roomJob = viewModelScope.launch {
+            while (true) {
+                if (Prefs.room.isEmpty()) {
+                    delay(2_000)
+                    continue
+                }
+                loadRoom()
+                delay(if (roomShown) 2_000 else 8_000)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ the tablet's room
+
+    suspend fun loadRoom() {
+        val id = Prefs.room
+        if (id.isEmpty()) return
+        val asked = System.currentTimeMillis()
+        val r = withContext(Dispatchers.IO) { Api.get("/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8")) }
+        val o = if (r.status == 200) r.json() else null
+        if (id != Prefs.room) return
+        if (o == null) {
+            roomWhy.value = when {
+                r.why == "No such room" -> "This tablet's room is no longer on the start page. Choose one again."
+                r.status == 404 || r.status == 405 -> "The start page has no rooms yet: it needs its update first."
+                else -> r.why.ifEmpty { "No answer" }
+            }
+            if (r.status in 400..499) room.value = null
+            return
+        }
+        roomWhy.value = if (!o.optBoolean("enabled", true)) "Home Assistant is not set up on the start page (Settings › Home Assistant)." else o.str("error")
+        if (asked > roomHold && o.toString() != room.value?.toString()) room.value = o
+    }
+
+    /** This tablet shows that room from now on. */
+    fun useRoom(id: String) {
+        Prefs.room = id
+        roomId.value = id
+        room.value = null
+        roomWhy.value = ""
+        viewModelScope.launch { loadRoom() }
+    }
+
+    /** One thing of the room made over on screen: [change] gets a copy to change. */
+    private fun thing(id: String, change: (JSONObject) -> JSONObject?) {
+        room.update { cur ->
+            cur ?: return@update null
+            val out = JSONObject(cur.toString())
+            val items = org.json.JSONArray()
+            out.optJSONArray("items").objects().forEach { items.put(if (it.optString("id") == id) change(it) ?: it else it) }
+            out.put("items", items)
+        }
+    }
+
+    /** What the start page answers after a tap: the thing's state right after, under the room's own name for it. */
+    private fun answered(id: String, r: Reply) {
+        val o = r.json()
+        if (!r.ok || o == null) {
+            toast.value = r.why.ifEmpty { "It was not done" }
+            roomHold = 0
+            viewModelScope.launch { loadRoom() }
+            return
+        }
+        if (!o.has("state")) return
+        roomHold = System.currentTimeMillis() + 1500
+        thing(id) { old -> o.put("name", old.str("name")).put("control", old.optBoolean("control")) }
+    }
+
+    /** toggle | on | off; a switchable thing shows the other state at once, and the start page's answer after. */
+    fun thingAct(id: String, action: String) {
+        roomHold = System.currentTimeMillis() + 4000
+        if (action == "toggle") thing(id) { if (it.has("on") && !it.isNull("on")) it.put("on", !it.optBoolean("on")) else null }
+        viewModelScope.launch { answered(id, withContext(Dispatchers.IO) { Api.post("/api/ha/$id/$action") }) }
+    }
+
+    /** A brightness, a temperature, open / close / stop, play / pause / next, a volume. */
+    fun thingSet(id: String, body: JSONObject) {
+        roomHold = System.currentTimeMillis() + 4000
+        viewModelScope.launch { answered(id, withContext(Dispatchers.IO) { Api.post("/api/ha/$id/set", body) }) }
+    }
+
+    // what the room's panel asks: the rooms, one to change, Home Assistant's areas and what is in them
+    suspend fun ask(path: String): Reply = withContext(Dispatchers.IO) { Api.get(path) }
+
+    suspend fun saveRoom(id: String, body: JSONObject): Reply = withContext(Dispatchers.IO) {
+        if (id.isEmpty()) Api.post("/api/ha/rooms", body) else Api.request("PUT", "/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8"), body.toString())
+    }
+
+    suspend fun deleteRoom(id: String): Reply = withContext(Dispatchers.IO) { Api.request("DELETE", "/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8")) }
+
+    /** A picture a media player shows of what it plays: the start page's own address for it, or one anyone may fetch. */
+    suspend fun picture(address: String): ImageBitmap? {
+        if (address.isEmpty()) return null
+        synchronized(pictures) { pictures[address] }?.let { return it }
+        val bytes = withContext(Dispatchers.IO) {
+            if (address.startsWith("http://") || address.startsWith("https://")) Net.get(address) else Api.get("/$address").let { if (it.status == 200) it.body else null }
+        } ?: return null
+        val img = withContext(Dispatchers.Default) { small(bytes) } ?: return null
+        synchronized(pictures) {
+            pictures[address] = img
+            while (pictures.size > 30) pictures.remove(pictures.keys.first())
+        }
+        return img
+    }
+
+    /** A picture no larger than the screen needs it (a sleeve, a headline's photo): about 700 across at most. */
+    private fun small(bytes: ByteArray): ImageBitmap? = runCatching {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
+        var by = 1
+        while (maxOf(size.outWidth, size.outHeight) / by > 1400) by *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = by })?.asImageBitmap()
+    }.getOrNull()
+
+    // ------------------------------------------------------------------ a month of the calendar
+
+    /** The six weeks from [start], by day: asked again when older than five minutes, or when [again]. */
+    fun loadMonth(start: LocalDate, again: Boolean = false) {
+        val key = start.toString()
+        val now = System.currentTimeMillis()
+        if (!again && now - (monthAt[key] ?: 0L) < 5 * 60_000L) return
+        monthAt[key] = now
+        viewModelScope.launch {
+            val tz = Prefs.tz.ifEmpty { ZoneId.systemDefault().id }
+            val r = withContext(Dispatchers.IO) { Api.get("/api/wall/days?start=$key&days=$GRID_DAYS&tz=" + URLEncoder.encode(tz, "UTF-8")) }
+            val o = if (r.status == 200) r.json() else null
+            if (o == null) {
+                monthAt[key] = now - 4 * 60_000L   // again in a minute
+                return@launch
+            }
+            val by = HashMap<String, MutableList<WallEvent>>()
+            val end = start.plusDays(GRID_DAYS.toLong())
+            o.optJSONArray("days").objects().forEach { d ->
+                d.optJSONArray("items").objects().map { Feed.event(it) }.forEach { ev ->
+                    val first = runCatching { LocalDate.parse(ev.day) }.getOrNull()
+                    val last = runCatching { LocalDate.parse(ev.endDay) }.getOrNull()
+                    if (ev.allDay && first != null && last != null && last.isAfter(first.plusDays(1))) {
+                        // an event of several days is on each of them (its last day is the one before endDay)
+                        var day: LocalDate = if (first.isBefore(start)) start else first
+                        while (day.isBefore(last) && day.isBefore(end)) {
+                            by.getOrPut(day.toString()) { ArrayList() }.add(ev)
+                            day = day.plusDays(1)
+                        }
+                    } else {
+                        by.getOrPut(d.optString("date")) { ArrayList() }.add(ev)
+                    }
+                }
+            }
+            val kept = months.value.filterKeys { it != key }.entries.toList().takeLast(3).associate { it.key to it.value }
+            months.value = kept + (key to by)
+        }
+    }
+
+    /** After something was added: the months are asked for again. */
+    fun forgetMonths() {
+        monthAt.clear()
+    }
+
+    // ------------------------------------------------------------------ the weather in full, the rain map
+
+    fun loadWeather() {
+        val now = System.currentTimeMillis()
+        if (now - weatherAt >= 10 * 60_000L) {
+            weatherAt = now
+            viewModelScope.launch {
+                val r = withContext(Dispatchers.IO) { Api.get("/api/weather") }
+                val o = if (r.status == 200) r.json() else null
+                if (o != null && o.optJSONObject("current") != null) weather.value = o else weatherAt = now - 9 * 60_000L
+            }
+        }
+        val w = _feed.value?.weather
+        val lat = w?.lat
+        val lon = w?.lon
+        if (lat != null && lon != null && now - radarAt >= 10 * 60_000L) {
+            radarAt = now
+            viewModelScope.launch {
+                val got = withContext(Dispatchers.IO) { runCatching { RainMap.build(lat, lon) }.getOrNull() }
+                if (got != null) radar.value = got else radarAt = now - 8 * 60_000L
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ headlines
+
+    fun loadNews() {
+        val now = System.currentTimeMillis()
+        if (now - newsAt < 5 * 60_000L) return
+        newsAt = now
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { Api.get("/api/news/items?show=all&limit=40") }
+            val o = if (r.status == 200) r.json() else null
+            if (o != null) {
+                news.value = o.optJSONArray("items").objects()
+                newsWhy.value = ""
+            } else {
+                newsWhy.value = r.why.ifEmpty { "No answer" }
+                newsAt = now - 4 * 60_000L
+            }
+        }
     }
 
     // ------------------------------------------------------------------ the house, as it changes
@@ -285,9 +519,9 @@ class WallModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Adds an event (minutes < 0: all day) or a task (day < 0: no due date), as ui_panels.c's add_call. */
-    fun add(event: Boolean, title: String, day: Int, minutes: Int, done: (String?) -> Unit) {
+    fun add(event: Boolean, title: String, day: Int, minutes: Int, on: LocalDate? = null, done: (String?) -> Unit) {
         val zone = _feed.value?.zone?.ifEmpty { null } ?: ZoneId.systemDefault().id
-        val date = LocalDate.now(ZoneId.of(zone)).plusDays(day.coerceAtLeast(0).toLong())
+        val date = on ?: LocalDate.now(ZoneId.of(zone)).plusDays(day.coerceAtLeast(0).toLong())
         val o = JSONObject().put("title", title).put("timezone", zone)
         val path: String
         if (event) {
@@ -308,6 +542,7 @@ class WallModel(app: Application) : AndroidViewModel(app) {
             val r = withContext(Dispatchers.IO) { Api.post(path, o) }
             if (r.ok) {
                 toast.value = if (event) "Added to ioCalendar" else "Added to ioTask"
+                forgetMonths()
                 done(null)
                 loadFeed()
             } else {
@@ -323,7 +558,12 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         if (now - listedAt < 30 * 60_000L && views.value.isNotEmpty()) return
         val r = withContext(Dispatchers.IO) { Api.get("/api/trmnl") }
         val o = (if (r.status == 200) r.json() else null) ?: return
-        val keys = o.optJSONArray("screens").objects().map { it.optString("key") }.toSet()
+        val keys = o.optJSONArray("screens").objects().map { it.optString("key") }.toMutableSet()
+        // the views that are the tablet's own: the room (Home Assistant set up) and the headlines (feeds followed)
+        val rooms = withContext(Dispatchers.IO) { Api.get("/api/ha/rooms") }
+        if (_feed.value?.home != null || (rooms.status == 200 && rooms.json()?.optBoolean("enabled") == true)) keys.add("home")
+        val feeds = withContext(Dispatchers.IO) { Api.get("/api/news") }
+        if (feeds.status == 200 && (feeds.json()?.optJSONArray("feeds")?.length() ?: 0) > 0) keys.add("news")
         views.value = VIEW_KINDS.map { it.key }.filter { it in keys }
         listedAt = now
     }

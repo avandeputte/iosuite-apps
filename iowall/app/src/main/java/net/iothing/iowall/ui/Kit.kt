@@ -57,7 +57,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
+import java.time.format.TextStyle as DayStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
@@ -120,7 +120,7 @@ fun dayHead(date: String): String {
     return when {
         n == 0 -> "Today"
         n == 1 -> "Tomorrow"
-        n in 2..6 -> d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)
+        n in 2..6 -> d.dayOfWeek.getDisplayName(DayStyle.FULL, Locale.US)
         else -> d.format(DateTimeFormatter.ofPattern("EEE d MMMM", Locale.US))
     }
 }

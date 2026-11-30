@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,17 +71,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import net.iothing.iowall.Alarms
 import net.iothing.iowall.Feed
 import net.iothing.iowall.HaItem
 import net.iothing.iowall.MainActivity
+import net.iothing.iowall.Photo
 import net.iothing.iowall.Prefs
 import net.iothing.iowall.Shown
 import net.iothing.iowall.VIEW_KINDS
 import net.iothing.iowall.Voice
+import net.iothing.iowall.VoiceState
 import net.iothing.iowall.WallEvent
 import net.iothing.iowall.WallModel
 import net.iothing.iowall.WallTask
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -90,10 +95,13 @@ import java.util.Locale
 sealed interface Open {
     data object None : Open
     data class Event(val ev: WallEvent) : Open
-    data object Add : Open
+    /** [on]: for that day; [event]: an event (or a task) from the start. */
+    data class Add(val on: LocalDate? = null, val event: Boolean? = null) : Open
     data object Timers : Open
     data object AlarmList : Open
     data object Settings : Open
+    data object Room : Open
+    data class Article(val item: JSONObject) : Open
 }
 
 private const val BACK_AFTER_MS = 180_000L   // a view left alone this long: the wall again
@@ -110,6 +118,9 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
     var touched by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var now by remember { mutableStateOf(ZonedDateTime.now(zone())) }
     var viewsOff by remember { mutableStateOf(Prefs.viewsOff) }
+    val timers by Alarms.timers.collectAsStateWithLifecycle()
+    val voice by Voice.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -130,13 +141,26 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
     }
     // the view on screen has its data asked for, and again every minute while it stays
     LaunchedEffect(pager.currentPage, pages) {
-        val key = pages.getOrNull(pager.currentPage - 1) ?: return@LaunchedEffect
-        if (key == "calendar") return@LaunchedEffect   // drawn from the wall's own feed
+        val key = pages.getOrNull(pager.currentPage - 1)
+        model.roomShown = key == "home"   // the room is asked for by itself, more often while it is looked at
+        if (key == null) return@LaunchedEffect
         while (true) {
-            model.loadView(key)
+            when (key) {
+                "home", "calendar" -> {}   // the calendar asks for the month it shows
+                "weather" -> model.loadWeather()
+                "news" -> model.loadNews()
+                else -> model.loadView(key)
+            }
             delay(20_000)
         }
     }
+
+    // the wall left alone becomes a photo frame: the photo by itself, with a small clock, until a touch. Not while
+    // something counts down, the house has something to say, or the assistant is spoken to.
+    val after = Prefs.frameAfter
+    val frame = after > 0 && pager.currentPage == 0 && open == Open.None && feed?.bg == "photos" && shown != null && timers.isEmpty() &&
+        feed?.home?.alerts.isNullOrEmpty() && voice == VoiceState.Idle && now.toInstant().toEpochMilli() - touched > after * 60_000L
+    val wallAlpha by animateFloatAsState(if (frame) 0f else 1f, tween(if (frame) 2500 else 400), label = "frame")
 
     Box(
         Modifier.fillMaxSize().pointerInput(Unit) {
@@ -148,13 +172,13 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
             }
         },
     ) {
-        Backdrop(feed, shown, now.hour, dimmed = pager.currentPage != 0)
+        Backdrop(feed, shown, now.hour, dimmed = pager.currentPage != 0, frame = frame)
         // the bar shows on a tap of the background, and goes by itself; while it is there the wall's lower half moves
         // up to make room for it
         val barOn = now.toInstant().toEpochMilli() < barUntil && open == Open.None && pager.currentPage == 0
         val lift by animateDpAsState(if (barOn) p(112) else p(0), label = "lift")
 
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize().graphicsLayer { alpha = wallAlpha }, beyondViewportPageCount = 1) { page ->
             if (page == 0) {
                 WallPage(model, feed, shown, now, lift,
                     onBackground = {
@@ -163,16 +187,20 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
                     },
                     onEvent = { open = Open.Event(it) },
                     onTimers = { open = Open.Timers },
-                    onAlarms = { open = Open.AlarmList })
+                    onAlarms = { open = Open.AlarmList },
+                    onPlaying = {
+                        val at = pages.indexOf("home")
+                        if (at >= 0) scope.launch { pager.animateScrollToPage(at + 1) }
+                    })
             } else {
                 val key = pages.getOrNull(page - 1)
-                if (key != null) ViewPage(model, key, now, feed) { open = Open.Event(it) }
+                if (key != null) ViewPage(model, key, now, feed) { open = it }
             }
         }
 
         // where the swipe is: a dot for the wall and one for each view
         if (pages.isNotEmpty()) {
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = p(16)), horizontalArrangement = Arrangement.spacedBy(p(12))) {
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = p(16)).graphicsLayer { alpha = wallAlpha }, horizontalArrangement = Arrangement.spacedBy(p(12))) {
                 repeat(pages.size + 1) { i ->
                     Box(Modifier.size(p(10)).clip(CircleShape).background(if (i == pager.currentPage) TEXT else Color(0x66FFFFFF)))
                 }
@@ -191,12 +219,31 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
                         model.favorite(); barUntil = System.currentTimeMillis() + BAR_MS
                     }
                 }
-                if (f?.can?.addTask == true || f?.can?.addEvent == true) BarButton(Icons.Filled.Add, "Add") { open = Open.Add }
+                if (f?.can?.addTask == true || f?.can?.addEvent == true) BarButton(Icons.Filled.Add, "Add") { open = Open.Add() }
                 BarButton(Icons.Filled.Timer, "Timers") { open = Open.Timers }
                 BarButton(Icons.Filled.Alarm, "Alarms") { open = Open.AlarmList }
                 BarButton(Icons.Filled.Mic, "Ask") { Voice.askNow(); barUntil = 0 }
                 BarButton(Icons.Filled.Refresh, "Refresh") { model.refresh(); barUntil = 0 }
                 BarButton(Icons.Filled.Settings, "Settings") { open = Open.Settings }
+            }
+        }
+
+        // the photo frame: the first touch only brings the wall back
+        AnimatedVisibility(frame, enter = fadeIn(tween(2500)), exit = fadeOut(tween(300))) {
+            Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = null) {}.padding(horizontal = p(48), vertical = p(36))) {
+                Column(Modifier.align(Alignment.BottomStart)) {
+                    Text(clockText(now.hour, now.minute), color = TEXT, fontSize = f(84), fontWeight = FontWeight.Light, lineHeight = f(88), style = TextStyle(shadow = SHADE))
+                    Line(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)), 28)
+                }
+                Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End) {
+                    feed?.weather?.let { w ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
+                            WxIcon(wxOfAccu(w.icon, w.day), 40)
+                            Line(tempText(w.temp), 36)
+                        }
+                    }
+                    shown?.photo?.let { photoCaption(it) }?.takeIf(String::isNotEmpty)?.let { Line(it, 24, DIM) }
+                }
             }
         }
 
@@ -206,10 +253,12 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
         when (val o = open) {
             Open.None -> {}
             is Open.Event -> EventPanel(o.ev, close)
-            Open.Add -> AddPanel(model, feed, close)
+            is Open.Add -> AddPanel(model, feed, o.on, o.event, close)
             Open.Timers -> TimersPanel(close)
             Open.AlarmList -> AlarmsPanel(close)
-            Open.Settings -> SettingsPanel(model, activity, available, onViews = { viewsOff = Prefs.viewsOff }, onClose = close)
+            Open.Settings -> SettingsPanel(model, activity, available, onViews = { viewsOff = Prefs.viewsOff }, onRoom = { open = Open.Room }, onClose = close)
+            Open.Room -> RoomPanel(model, close)
+            is Open.Article -> ArticlePanel(model, o.item, close)
         }
     }
 }
@@ -245,7 +294,7 @@ private fun sky(hour: Int, wx: Wx?): List<Color> {
 private fun lerp(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
 
 @Composable
-private fun Backdrop(feed: Feed?, shown: Shown?, hour: Int, dimmed: Boolean) {
+private fun Backdrop(feed: Feed?, shown: Shown?, hour: Int, dimmed: Boolean, frame: Boolean) {
     val bg = feed?.bg ?: "sky"
     if (bg == "black") {
         Box(Modifier.fillMaxSize().background(Color.Black))
@@ -265,8 +314,9 @@ private fun Backdrop(feed: Feed?, shown: Shown?, hour: Int, dimmed: Boolean) {
     }
     // darker where the text is, the top and the bottom, and as dark there as the photo is bright; darker all over
     // under a view
-    val top by animateFloatAsState(if (bg == "photos" && shown != null) 0.35f + 0.45f * shown.top else 0.35f, tween(1500), label = "top")
-    val bottom by animateFloatAsState(if (bg == "photos" && shown != null) 0.45f + 0.43f * shown.bottom else 0.4f, tween(1500), label = "bottom")
+    // (as a photo frame the photo is left alone, but for a little shade under the clock)
+    val top by animateFloatAsState(if (frame) 0f else if (bg == "photos" && shown != null) 0.35f + 0.45f * shown.top else 0.35f, tween(1500), label = "top")
+    val bottom by animateFloatAsState(if (frame) 0.32f else if (bg == "photos" && shown != null) 0.45f + 0.43f * shown.bottom else 0.4f, tween(1500), label = "bottom")
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to Color.Black.copy(alpha = top), 0.36f to Color.Black.copy(alpha = top * 0.45f), 0.46f to Color.Black.copy(alpha = bottom * 0.4f),
         0.62f to Color.Black.copy(alpha = bottom * 0.85f), 1f to Color.Black.copy(alpha = bottom))))
@@ -281,7 +331,7 @@ private fun Backdrop(feed: Feed?, shown: Shown?, hour: Int, dimmed: Boolean) {
 @Composable
 private fun WallPage(
     model: WallModel, feed: Feed?, shown: Shown?, now: ZonedDateTime, lift: Dp,
-    onBackground: () -> Unit, onEvent: (WallEvent) -> Unit, onTimers: () -> Unit, onAlarms: () -> Unit,
+    onBackground: () -> Unit, onEvent: (WallEvent) -> Unit, onTimers: () -> Unit, onAlarms: () -> Unit, onPlaying: () -> Unit,
 ) {
     val why by model.feedWhy.collectAsStateWithLifecycle()
     val timers by Alarms.timers.collectAsStateWithLifecycle()
@@ -296,6 +346,7 @@ private fun WallPage(
             }
             Line(now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)), 36)
             FlowRow(Modifier.padding(top = p(12)).width(p(640)), horizontalArrangement = Arrangement.spacedBy(p(10)), verticalArrangement = Arrangement.spacedBy(p(8))) {
+                PlayingStrip(model, onPlaying)
                 timers.forEach { t ->
                     val left = (t.endsAt - now.toInstant().toEpochMilli()) / 1000
                     if (left > 0) Chip("⏱ ${countdown(left)}" + if (t.label.isNotEmpty()) "  ${t.label}" else "", onTimers)
@@ -358,15 +409,7 @@ private fun WallPage(
                 }
             }
             // the photo's year
-            shown?.photo?.let { ph ->
-                val cap = when {
-                    ph.yearsAgo == 1 -> "A year ago today"
-                    ph.yearsAgo > 1 -> "${ph.yearsAgo} years ago today"
-                    ph.year > 0 -> ph.year.toString()
-                    else -> ""
-                }
-                if (cap.isNotEmpty()) Line(cap, 20, DIM, Modifier.padding(top = p(8)))
-            }
+            shown?.photo?.let { photoCaption(it) }?.takeIf(String::isNotEmpty)?.let { Line(it, 20, DIM, Modifier.padding(top = p(8))) }
         }
 
         if (why.isNotEmpty() && feed != null) {
@@ -374,6 +417,14 @@ private fun WallPage(
                 .padding(horizontal = p(20), vertical = p(8)), color = TEXT, fontSize = f(20), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** "3 years ago today", or the photo's year. */
+private fun photoCaption(ph: Photo): String = when {
+    ph.yearsAgo == 1 -> "A year ago today"
+    ph.yearsAgo > 1 -> "${ph.yearsAgo} years ago today"
+    ph.year > 0 -> ph.year.toString()
+    else -> ""
 }
 
 /** "9:59", "1:02:03". */
@@ -471,8 +522,9 @@ private fun Agenda(feed: Feed?, why: String, modifier: Modifier, onEvent: (WallE
 
 private fun dayText(epoch: Long): String = java.time.Instant.ofEpochSecond(epoch).atZone(zone()).toLocalDate().toString()
 
+/** A small round button: the agenda's Today and Week, what a view offers at its top. */
 @Composable
-private fun Tab(text: String, on: Boolean, onClick: () -> Unit) {
+fun Tab(text: String, on: Boolean, onClick: () -> Unit) {
     Text(text, Modifier.clip(RoundedCornerShape(50)).background(if (on) Color(0x40FFFFFF) else Color(0x40000000)).clickable(onClick = onClick)
         .padding(horizontal = p(22), vertical = p(8)), color = if (on) TEXT else DIM, fontSize = f(22))
 }

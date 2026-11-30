@@ -93,18 +93,21 @@ object Alarms {
         _ringing.value?.timer?.let { t -> if (!t.local && items.none { it.id == t.id && it.endsAt <= now }) silence() }
     }
 
-    fun startTimer(minutes: Int, label: String = "") {
-        if (minutes <= 0) return
+    fun startTimer(minutes: Int, label: String = "") = startTimerOf(minutes * 60, label)
+
+    /** A timer of so many seconds (by voice: "ninety seconds"). */
+    fun startTimerOf(seconds: Int, label: String = "") {
+        if (seconds <= 0) return
         beep()
         io.launch {
-            val r = Api.post("/api/timers", JSONObject().put("seconds", minutes * 60).put("label", label))
+            val r = Api.post("/api/timers", JSONObject().put("seconds", seconds).put("label", label))
             if (r.ok) {
                 runCatching { sync() }
             } else {
                 // the start page did not take it: the tablet keeps it alone
                 val now = System.currentTimeMillis()
                 synchronized(this@Alarms) {
-                    _timers.value = (_timers.value + WallTimer(-now, minutes * 60, now + minutes * 60_000L, label, local = true)).sortedBy { it.endsAt }
+                    _timers.value = (_timers.value + WallTimer(-now, seconds, now + seconds * 1000L, label, local = true)).sortedBy { it.endsAt }
                 }
             }
         }

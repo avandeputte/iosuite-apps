@@ -14,10 +14,34 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
 - **Whose each event is:** a wall in the living room is everyone's, so an event carries a badge, in their colour, for
   each member of the family it is for: the ones it is tagged with in ioCalendar, or, on a calendar of the person the
   tablet is signed in as, that person.
-- **Views a swipe away:** the calendar's coming days, today's tasks, health (steps, rings, sleep), the papers to
-  renew and the weather. A view is there when the person signed in may see its app; Settings chooses which are swiped
-  to; a view left alone for three minutes goes back to the wall. Money is never on the wall: it is read by whoever
-  walks by.
+- **Views a swipe away,** each on the whole screen: the tablet's room, the month, today's tasks to tick off, health
+  (steps, rings, sleep), the papers to renew, the weather and the headlines. A view is there when the person signed
+  in may see its app; Settings chooses which are swiped to; a view left alone for three minutes goes back to the
+  wall. Money is never on the wall: it is read by whoever walks by.
+- **The tablet's room:** the things of Home Assistant in the room the tablet hangs in, as tiles: a light with its
+  brightness, a switch, the thermostat with − and +, a blind to open, stop and close, sensors to read. An admin makes
+  a room right on the tablet (Home › Room): a name, and what is in it, picked from one of Home Assistant's own areas
+  or by searching, each "a tap switches it" or "only shown". The rooms are kept on the start page, so every tablet
+  picks the one it is in. A room says what a tap may switch, so making or changing one asks for the PIN when one is
+  set.
+- **What plays:** a media player in the room shows what it plays, with its sleeve, where the track is, play, pause,
+  next, previous and the volume; and on the wall itself as a small strip under the clock.
+- **A player of Music Assistant:** the tablet shows up in [Music Assistant](https://www.music-assistant.io/) (the
+  music server that comes with Home Assistant) as a player of its own, to play to, to group with others and to use in
+  automations. Turn on Music Assistant's "Squeezelite" player provider; the tablet finds it on the network (or type
+  its address in Settings), and Settings names the player. Home Assistant then has a media player for the tablet too:
+  add it to the room for its sleeve and buttons. While the assistant listens and answers, the music is quieter.
+- **The month:** six weeks of days with what is on each and an initial for whose it is; tap a day for its events in
+  full, and add an event for that day.
+- **The weather in full:** now, with what it feels like, the wind, humidity, UV, the air and the sun's hours; the
+  next twelve hours as a line with the chance of rain; five days with how far each goes; the warnings in force; and
+  the rain of the last hour as a moving map (radar from [RainViewer](https://www.rainviewer.com/) over a map
+  © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, © [CARTO](https://carto.com/attributions),
+  which the tablet fetches itself: they learn roughly where it is, and nothing else).
+- **Headlines:** the newest articles of the feeds followed on the start page's Feeds page, the newest one large; a
+  tap opens one to read, with a code to go on with it on a phone. Nothing is marked read from the wall.
+- **A photo frame:** left alone for ten minutes (Settings: how long, or never) the wall shows the photo by itself,
+  with a small clock; a touch brings the wall back. Not while a timer runs or the house has something to say.
 - **Touch:** tap an event for its details and who it is for, tick a task done, tap a Home Assistant tile to switch it,
   tap the background for the bar and again for the next photo. The bar adds a task or an event, makes the photo a
   favorite in ioPix, and opens the timers, the alarms and Settings.
@@ -26,7 +50,9 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   button on the bar asks without the wake word. It needs the assistant turned on in the start page's Settings ›
   Home Assistant.
 - **Timers** are the family's: one started here counts down on every start page too, and one started there rings
-  here. By a tap, or by voice ("Hey Jarvis, set a timer for ten minutes").
+  here. By a tap, or by voice: "Hey Jarvis, set a timer for ten minutes", "a five minute pasta timer", "an hour and
+  a half", "cancel the timer". The wall starts these itself from the words Home Assistant heard (Home Assistant's
+  own timers only run on its voice satellites).
 - **An alarm clock** (four alarms, by weekday or once, with snooze), on the tablet's speaker.
 - **Brightness:** by day as bright as the room (the tablet's light sensor), up to what Settings allows. At night,
   from 22:00 to 06:00 by default, it dims (or goes black); a touch lights it for 30 seconds.
@@ -78,6 +104,7 @@ Android Studio opens the folder as it is. From a shell, with a JDK 17 and the An
 ```sh
 cd iowall
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
+./gradlew testReleaseUnitTest  # the tests
 ```
 
 A build made by hand is version `dev` and never updates itself. `.github/workflows/iowall.yml` builds every pull
@@ -92,13 +119,16 @@ request that changes this folder and, on main, publishes the release the tablets
 | `Prefs.kt` | what is kept across restarts |
 | `Api.kt` | HTTP to the start page with the tablet's app password |
 | `Feed.kt` | the start page's wall feed (`/api/wall/feed`) |
-| `WallModel.kt` | the feed every minute, the photos (`/api/wall/photo/<id>.jpg`), the views' data (`/api/trmnl/<screen>`), the taps |
+| `WallModel.kt` | the feed every minute, the photos (`/api/wall/photo/<id>.jpg`), the views' data (`/api/trmnl/<screen>`, `/api/wall/days`, `/api/weather`, `/api/news/items`), the tablet's room (`/api/ha/rooms`), the taps |
 | `Alarms.kt` | timers, alarms, their sound |
 | `Voice.kt` | the wake word, the question, the answer (`/api/ha/assist/audio`) |
+| `TimerWords.kt` | "a timer for ten minutes" as seconds and a name (tested: `app/src/test`) |
+| `Music.kt` | the Music Assistant player: SlimProto to the server, the stream played with ExoPlayer |
+| `Net.kt` | what is fetched from the internet itself: the rain map's tiles, a sleeve or a headline's photo |
 | `Updater.kt` | updates from the release `iowall-latest` |
 | `ui/` | the screens (Jetpack Compose), laid out for 1280 across as the firmware's are; `p()` brings each size to the tablet's screen |
 
-The server side is in the start page: `iostart/wall.py`.
+The server side is in the start page: `iostart/wall.py`, and `iostart/homeassistant` for the rooms.
 
 ## The wake word
 

@@ -34,6 +34,7 @@ import net.iothing.iowall.BuildConfig
 import net.iothing.iowall.Feed
 import net.iothing.iowall.Kiosk
 import net.iothing.iowall.MainActivity
+import net.iothing.iowall.Music
 import net.iothing.iowall.Prefs
 import net.iothing.iowall.Updater
 import net.iothing.iowall.VIEW_KINDS
@@ -41,6 +42,7 @@ import net.iothing.iowall.Voice
 import net.iothing.iowall.WallAlarm
 import net.iothing.iowall.WallEvent
 import net.iothing.iowall.WallModel
+import net.iothing.iowall.str
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -93,11 +95,12 @@ fun EventPanel(ev: WallEvent, onClose: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AddPanel(model: WallModel, feed: Feed?, onClose: () -> Unit) {
+fun AddPanel(model: WallModel, feed: Feed?, on: LocalDate?, asEvent: Boolean?, onClose: () -> Unit) {
     val canTask = feed?.can?.addTask == true
     val canEvent = feed?.can?.addEvent == true
-    var event by remember { mutableStateOf(!canTask) }
+    var event by remember { mutableStateOf(if (asEvent != null) (asEvent && canEvent) || !canTask else !canTask) }
     var title by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(on) }   // the day it was opened for (the month's), until another is tapped
     var day by remember { mutableIntStateOf(0) }
     var minutes by remember { mutableIntStateOf(-1) }   // an event's start; -1: all day
     var status by remember { mutableStateOf("") }
@@ -107,7 +110,7 @@ fun AddPanel(model: WallModel, feed: Feed?, onClose: () -> Unit) {
             return
         }
         status = "Adding…"
-        model.add(event, title.trim(), if (event && day < 0) 0 else day, minutes) { why -> if (why == null) onClose() else status = why }
+        model.add(event, title.trim(), if (date != null || (event && day < 0)) 0 else day, minutes, date) { why -> if (why == null) onClose() else status = why }
     }
     Panel("Add", onClose, width = 1000) {
         Row(horizontalArrangement = Arrangement.spacedBy(p(10))) {
@@ -116,14 +119,15 @@ fun AddPanel(model: WallModel, feed: Feed?, onClose: () -> Unit) {
         }
         Field(title, { title = it }, "What? e.g. Buy milk, Dentist", Modifier.fillMaxWidth(), capitalize = true, onDone = ::add)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(p(10)), verticalArrangement = Arrangement.spacedBy(p(10))) {
-            if (!event) Btn("No date", on = day == -1) { day = -1 }
+            if (on != null) Btn(on.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)), on = date != null) { date = on }
+            if (!event) Btn("No date", on = date == null && day == -1) { date = null; day = -1 }
             for (d in 0..6) {
                 val name = when (d) {
                     0 -> "Today"
                     1 -> "Tomorrow"
                     else -> LocalDate.now(zone()).plusDays(d.toLong()).format(DateTimeFormatter.ofPattern("EEE d", Locale.US))
                 }
-                Btn(name, on = day == d) { day = d }
+                Btn(name, on = date == null && day == d) { date = null; day = d }
             }
         }
         if (event) {
@@ -224,7 +228,7 @@ fun AlarmsPanel(onClose: () -> Unit) {
 
 /** Asks for the PIN before [then], when one is set. */
 @Composable
-private fun PinGate(ask: (() -> Unit)?, onDone: () -> Unit) {
+fun PinGate(ask: (() -> Unit)?, onDone: () -> Unit) {
     if (ask == null) return
     var typed by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
@@ -238,8 +242,12 @@ private fun PinGate(ask: (() -> Unit)?, onDone: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<String>, onViews: () -> Unit, onClose: () -> Unit) {
+fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<String>, onViews: () -> Unit, onRoom: () -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val room by model.room.collectAsStateWithLifecycle()
+    val music by Music.now.collectAsStateWithLifecycle()
+    var playerName by remember { mutableStateOf(Prefs.musicName) }
+    var playerServer by remember { mutableStateOf(Prefs.musicServer) }
     var tick by remember { mutableIntStateOf(0) }   // a setting changed: read them again
     var update by remember { mutableStateOf(Updater.last) }
     var gate by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -284,6 +292,44 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
                     Btn(k.name, on = !off) {
                         Prefs.viewsOff = if (off) Prefs.viewsOff - k.key else Prefs.viewsOff + k.key
                         changed(); onViews()
+                    }
+                }
+            }
+        }
+        SetRow("This tablet's room", room?.str("name").orEmpty().ifEmpty { if (Prefs.room.isEmpty()) "None yet. The Home view shows what Home Assistant has in the room." else "" }) {
+            Btn(if (Prefs.room.isEmpty()) "Choose" else "Change") { onRoom() }
+        }
+        SetRow("Photo frame", "The wall left alone this long shows the photo by itself, with a small clock; a touch brings the wall back.") {
+            val steps = listOf(0, 2, 5, 10, 20, 30, 60)
+            val at = steps.indexOf(Prefs.frameAfter).coerceAtLeast(0)
+            Stepper(if (steps[at] == 0) "Never" else "${steps[at]} min", { Prefs.frameAfter = steps[(at - 1).coerceAtLeast(0)]; changed() },
+                { Prefs.frameAfter = steps[(at + 1).coerceAtMost(steps.size - 1)]; changed() })
+        }
+        SetRow("Music Assistant player", music.let { Music.status() }) {
+            Btn(if (Prefs.music) "On" else "Off", on = Prefs.music) {
+                Prefs.music = !Prefs.music
+                Music.sync(activity)
+                changed()
+            }
+        }
+        if (Prefs.music) {
+            SetRow("The player's name", "What Music Assistant and Home Assistant call this tablet.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(p(10)), verticalAlignment = Alignment.CenterVertically) {
+                    Field(playerName, { playerName = it.take(40) }, "ioWall", Modifier.width(p(300)), capitalize = true)
+                    Btn("Set") {
+                        Prefs.musicName = playerName.trim()
+                        Music.restart(activity)
+                        changed()
+                    }
+                }
+            }
+            SetRow("Music Assistant's address", "Empty: found by itself on the home's network. Otherwise where it runs, as 192.168.1.10.") {
+                Row(horizontalArrangement = Arrangement.spacedBy(p(10)), verticalAlignment = Alignment.CenterVertically) {
+                    Field(playerServer, { playerServer = it.trim().take(80) }, "Found by itself", Modifier.width(p(300)), keyboard = KeyboardType.Uri)
+                    Btn("Set") {
+                        Prefs.musicServer = playerServer.removePrefix("http://").removePrefix("https://").trimEnd('/')
+                        Music.restart(activity)
+                        changed()
                     }
                 }
             }

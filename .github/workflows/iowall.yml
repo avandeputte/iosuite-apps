@@ -55,7 +55,7 @@ jobs:
         env:
           WALL_KEYSTORE_PASSWORD: ${{ secrets.IOWALL_KEYSTORE_PASSWORD }}
         run: |
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/iowall.apk
           echo "1.$WALL_BUILD" > out/version.txt

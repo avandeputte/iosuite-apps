@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         Kiosk.apply(this)
         Kiosk.lock(this)
         Voice.sync(this)
+        Music.sync(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

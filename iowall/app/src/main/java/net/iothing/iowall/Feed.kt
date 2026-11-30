@@ -45,6 +45,9 @@ data class Weather(
     val rain: Rain?,
     val hours: List<Hour>,
     val days: List<WeatherDay>,
+    /** Where it is for (a rain map centres on it), when the start page says. */
+    val lat: Double? = null,
+    val lon: Double? = null,
 )
 
 data class Home(val items: List<HaItem>, val alerts: List<String>)
@@ -133,10 +136,12 @@ data class Feed(
                 days = w.optJSONArray("days").objects().take(5).map {
                     WeatherDay(it.optString("date"), it.num("max"), it.num("min"), it.optInt("icon"), it.optInt("rain"))
                 },
+                lat = (w.optJSONObject("at")?.opt("lat") as? Number)?.toDouble(),
+                lon = (w.optJSONObject("at")?.opt("lon") as? Number)?.toDouble(),
             )
         }
 
-        private fun event(o: JSONObject) = WallEvent(
+        fun event(o: JSONObject) = WallEvent(
             title = o.str("title"),
             place = o.str("place"),
             location = o.str("location"),

@@ -214,6 +214,7 @@ object Voice {
         val buf = ShortArray(CHUNK)
         try {
             rec.startRecording()
+            Log.i(TAG, "voice: listening" + if (Prefs.listen) " for the wake word" else "")
             while (run) {
                 var n = 0
                 while (n < CHUNK) {
@@ -235,7 +236,12 @@ object Voice {
                 }
                 if (woke || askAsked) {
                     askAsked = false
-                    converse(rec, buf)
+                    Music.duck(true)   // what the tablet itself plays is quieter while it listens and answers
+                    try {
+                        converse(rec, buf)
+                    } finally {
+                        Music.duck(false)
+                    }
                     detector?.reset()
                 }
                 if (!Prefs.listen) break   // asked by the button only: done
@@ -285,11 +291,30 @@ object Voice {
                 return
             }
             // "set a timer for ten minutes": the family's timer on the start page, which this wall rings (Home Assistant's
-            // own timers need a voice satellite of its own)
-            val timer = timerAsked(o.str("heard"))
-            if (timer != null) {
-                Alarms.startTimer(timer.first, timer.second)
-                _state.value = VoiceState.Answer(o.str("heard"), "A timer of ${timer.first} minute${if (timer.first == 1) "" else "s"}", false)
+            // own timers need a voice satellite of its own, and it says so to anything else)
+            val heard = o.str("heard")
+            Log.i(TAG, "voice: heard \"$heard\"")
+            val asked = TimerWords.ask(heard)
+            val timerSaid = when (asked) {
+                is TimerAsk.Start -> {
+                    Alarms.startTimerOf(asked.seconds, asked.label)
+                    "A timer of ${TimerWords.said(asked.seconds)}" + if (asked.label.isNotEmpty()) " for ${asked.label.lowercase()}" else ""
+                }
+                TimerAsk.Cancel -> {
+                    val t = Alarms.timers.value.firstOrNull()
+                    if (Alarms.ringing.value != null) {
+                        Alarms.stop()
+                        "Stopped"
+                    } else if (t != null) {
+                        Alarms.cancelTimer(t)
+                        "The timer is cancelled"
+                    } else "No timer is running"
+                }
+                TimerAsk.HowLong -> "For how long? Say it in one go: “a timer for ten minutes”"
+                null -> null
+            }
+            if (timerSaid != null) {
+                _state.value = VoiceState.Answer(heard, timerSaid, false)
                 return
             }
             val more = o.optBoolean("more")
@@ -299,20 +324,6 @@ object Voice {
             conversation = o.str("conversation")
             if (!more || conversation.isEmpty()) return
         }
-    }
-
-    private val NUMBERS = mapOf("a" to 1, "an" to 1, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7,
-        "eight" to 8, "nine" to 9, "ten" to 10, "twelve" to 12, "fifteen" to 15, "twenty" to 20, "thirty" to 30, "forty" to 40,
-        "forty-five" to 45, "forty five" to 45, "fifty" to 50, "sixty" to 60, "ninety" to 90)
-    private val TIMER = Regex("""\btimer\b.*?\b(\d+|[a-z]+(?:[- ]five)?)\s+(minute|hour)s?\b(?:\s+(?:for|called)\s+(.+))?""")
-
-    /** (minutes, label) when the words ask for a timer: "set a timer for 10 minutes", "timer twenty minutes for pasta". */
-    fun timerAsked(heard: String): Pair<Int, String>? {
-        val m = TIMER.find(heard.lowercase().trim().trimEnd('.', '!', '?')) ?: return null
-        val n = m.groupValues[1].toIntOrNull() ?: NUMBERS[m.groupValues[1]] ?: return null
-        val minutes = if (m.groupValues[2] == "hour") n * 60 else n
-        if (minutes !in 1..24 * 60) return null
-        return minutes to m.groupValues[3].trim().replaceFirstChar { it.uppercase() }
     }
 
     /**

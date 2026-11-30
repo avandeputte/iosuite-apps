@@ -111,6 +111,36 @@ object Prefs {
         get() = p.getBoolean("speak", true)
         set(v) = bool("speak", v)
 
+    /** The room the tablet hangs in: one of the start page's Home Assistant rooms (its id), "" none yet. */
+    var room: String
+        get() = p.getString("room", "") ?: ""
+        set(v) = str("room", v)
+
+    /** Minutes the wall is left alone before it shows the photo alone, with a small clock; 0: never. */
+    var frameAfter: Int
+        get() = p.getInt("frameAfter", 10)
+        set(v) = int("frameAfter", v)
+
+    /** The tablet is a player of Music Assistant (Music.kt). */
+    var music: Boolean
+        get() = p.getBoolean("music", true)
+        set(v) = bool("music", v)
+
+    /** Where Music Assistant is; "": found by a broadcast on the network. */
+    var musicServer: String
+        get() = p.getString("musicServer", "") ?: ""
+        set(v) = str("musicServer", v)
+
+    /** What Music Assistant calls the tablet. */
+    var musicName: String
+        get() = (p.getString("musicName", "") ?: "").ifEmpty { "ioWall" }
+        set(v) = str("musicName", v)
+
+    /** The player's address as Music Assistant knows it (twelve hex digits), made at the first start. */
+    var musicId: String
+        get() = p.getString("musicId", "") ?: ""
+        set(v) = str("musicId", v)
+
     var alarms: List<WallAlarm>
         get() {
             val a = runCatching { JSONArray(p.getString("alarms", "[]")) }.getOrNull() ?: JSONArray()

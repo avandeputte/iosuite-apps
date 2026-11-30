@@ -68,4 +68,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.ai.edge.litert:litert:1.0.1")
+    implementation("androidx.media3:media3-exoplayer:1.4.1")   // the Music Assistant player (Music.kt)
+    testImplementation("junit:junit:4.13.2")
 }
