@@ -156,7 +156,8 @@ class MainActivity : ComponentActivity() {
             lp.screenBrightness = want
             window.attributes = lp
         }
-        val to = if (black) Dark.BLACK else if (clock) Dark.CLOCK else Dark.NO
+        // with the clock turned on, black is never all there is: "Brightness at night" at Black shows it too
+        val to = if (clock || black && Prefs.darkClock) Dark.CLOCK else if (black) Dark.BLACK else Dark.NO
         if (to != dark.value) {
             Log.i(TAG, "night: the screen is ${to.name.lowercase()}, the room ${if (lux < 0) "unknown" else "%.1f lux".format(lux)}")
             dark.value = to
@@ -172,6 +173,7 @@ class MainActivity : ComponentActivity() {
     private var darkSince = 0L   // since when the room has been dark; 0: it is not
     private val light = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
+            if (seen < 0) Log.i(TAG, "night: the light sensor speaks, ${e.values[0]} lux")
             seen = e.values[0]
         }
 

@@ -77,7 +77,8 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   from 22:00 to 06:00 by default, it dims (or goes black); a touch lights it for 30 seconds.
 - **In the dark, only a clock:** when the room is dark (under 3 lux for ten seconds) the wall gives way to a faint
   clock on black at the screen's lowest brightness, at any hour; a touch or "Hey Jarvis" brings the wall back for 30
-  seconds, and so does the light. A tablet without a light sensor does so in the night's hours. Settings turns it off.
+  seconds, and so does the light. A tablet without a light sensor does so in the night's hours, and so does a night
+  brightness of Black. Settings turns it off.
 - **Updates itself** at 3 AM from the release [`iowall-latest`](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest)
   (Settings turns that off, and has "Check and update").
 

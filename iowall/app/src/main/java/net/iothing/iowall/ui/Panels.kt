@@ -280,7 +280,7 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
                 Stepper(clockText(Prefs.nightTo, 0), { Prefs.nightTo = (Prefs.nightTo + 23) % 24; changed() }, { Prefs.nightTo = (Prefs.nightTo + 1) % 24; changed() })
             }
         }
-        SetRow("Brightness at night", "At night the screen dims (all the way down: black) and a touch lights it for half a minute.") {
+        SetRow("Brightness at night", "At night the screen dims (all the way down: black, or the faint clock when that is on) and a touch lights it for half a minute.") {
             Stepper(if (Prefs.nightBright == 0) "Black" else "${Prefs.nightBright}%", { Prefs.nightBright = (Prefs.nightBright - 5).coerceAtLeast(0); changed() },
                 { Prefs.nightBright = (Prefs.nightBright + 5).coerceAtMost(100); changed() })
         }
