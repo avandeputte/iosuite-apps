@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -172,8 +175,12 @@ fun SetupScreen(model: WallModel, activity: MainActivity) {
         }
     }
 
+    // on a small tablet the keyboard leaves room for half of this: what is typed in and its buttons are what stays
+    val scroll = rememberScrollState()
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(typing, scroll.maxValue) { if (typing) scroll.animateScrollTo(scroll.maxValue) }
     Box(Modifier.fillMaxSize().background(Color(0xFF0E1420)).imePadding(), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(p(820)).verticalScroll(rememberScrollState()).padding(vertical = p(28)), verticalArrangement = Arrangement.spacedBy(p(16))) {
+        Column(Modifier.width(p(820)).verticalScroll(scroll).padding(vertical = p(28)), verticalArrangement = Arrangement.spacedBy(p(16))) {
             Text("The wall", color = TEXT, fontSize = f(64), fontWeight = FontWeight.Light)
             if (why.isNotEmpty()) Text(why, color = SUNNY, fontSize = f(24))
             val pr = pairing
