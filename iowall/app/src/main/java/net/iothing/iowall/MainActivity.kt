@@ -7,6 +7,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
+import android.util.Log
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -24,12 +25,21 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import net.iothing.iowall.ui.WallRoot
 
+/** What the dark has made of the screen: nothing, black (night brightness 0), or black with a faint clock. */
+enum class Dark { NO, BLACK, CLOCK }
+
 /** The one screen of the tablet: the wall, or setting up. It is the home screen, pinned when it may be (Kiosk). */
 class MainActivity : ComponentActivity() {
+    private companion object {
+        const val DARK_LUX = 3f           // the room is dark from here down,
+        const val LIT_LUX = 8f            // and lit again from here up (the screen's own glow must not count)
+        const val DARK_AFTER_MS = 10_000L // dark for this long before the wall gives way
+    }
+
     private val model: WallModel by viewModels()
 
-    /** The night has turned the screen black (night brightness 0): the next touch only lights it. */
-    private val dark = MutableStateFlow(false)
+    /** The screen is black or a faint clock: the next touch only lights it. */
+    private val dark = MutableStateFlow(Dark.NO)
     private var lastTouch = 0L
     private var lastUpdateDay = -1
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Voice.sync(this) }
@@ -101,16 +111,16 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            val wasDark = dark.value
+            val wasDark = dark.value != Dark.NO
             lastTouch = System.currentTimeMillis()
             if (wasDark) {
-                dark.value = false
+                dark.value = Dark.NO
                 night()
                 return true   // this touch only lights the screen
             }
             night()
         }
-        if (dark.value) return true
+        if (dark.value != Dark.NO) return true
         return super.dispatchTouchEvent(ev)
     }
 
@@ -121,32 +131,57 @@ class MainActivity : ComponentActivity() {
         return if (from < to) hour in from until to else hour >= from || hour < to
     }
 
-    /** The screen's brightness by the hour, as the firmware: dim at night, a touch lights it for 30 seconds. */
+    /** The screen's brightness by the hour, as the firmware: dim at night, a touch lights it for 30 seconds. And in a
+     *  dark room (the light sensor; without one, the night's hours) the wall gives way to a faint clock on black. */
     private fun night() {
-        val touched = System.currentTimeMillis() - lastTouch < 30_000
-        val atNight = inNight() && !touched && Alarms.ringing.value == null
+        val now = System.currentTimeMillis()
+        if (seen >= 0) lux = if (lux < 0) seen else lux * 0.7f + seen * 0.3f
+        // what is asked and answered is to be seen, in the dark too
+        if (Voice.state.value !is VoiceState.Idle) lastTouch = now
+        val touched = now - lastTouch < 30_000
+        val awake = touched || Alarms.ringing.value != null
+        val atNight = inNight() && !awake
+
+        if (lux in 0f..DARK_LUX) {
+            if (darkSince == 0L) darkSince = now
+        } else if (lux < 0 || lux >= LIT_LUX) darkSince = 0L   // between the two it stays what it was
+        val roomDark = if (lux < 0) inNight() else darkSince != 0L && now - darkSince >= DARK_AFTER_MS
+        val clock = Prefs.darkClock && roomDark && !awake
+
         val pct = if (atNight) Prefs.nightBright else if (Prefs.autoBright && lux >= 0) (Prefs.dayBright * roomFactor()).toInt() else Prefs.dayBright
+        val black = atNight && pct == 0
         val lp = window.attributes
-        val want = if (atNight && pct == 0) 0.01f else (pct.coerceIn(1, 100) / 100f)
+        val want = if (clock || black) 0.01f else (pct.coerceIn(1, 100) / 100f)
         if (lp.screenBrightness != want) {
             lp.screenBrightness = want
             window.attributes = lp
         }
-        dark.value = atNight && pct == 0
+        // with the clock turned on, black is never all there is: "Brightness at night" at Black shows it too
+        val to = if (clock || black && Prefs.darkClock) Dark.CLOCK else if (black) Dark.BLACK else Dark.NO
+        if (to != dark.value) {
+            Log.i(TAG, "night: the screen is ${to.name.lowercase()}, the room ${if (lux < 0) "unknown" else "%.1f lux".format(lux)}")
+            dark.value = to
+        }
     }
 
     // ------------------------------------------------------------------ the room's light
 
-    /** The room's light in lux, smoothed; -1 until the sensor has spoken (or when the tablet has none). */
+    /** The room's light in lux: what the sensor said last (it speaks only when the light changes), and that smoothed
+     *  once a second; -1 until the sensor has spoken (or when the tablet has none). */
+    private var seen = -1f
     private var lux = -1f
+    private var darkSince = 0L   // since when the room has been dark; 0: it is not
     private val light = object : SensorEventListener {
         override fun onSensorChanged(e: SensorEvent) {
-            val v = e.values[0]
-            lux = if (lux < 0) v else lux * 0.8f + v * 0.2f
+            if (seen < 0) Log.i(TAG, "night: the light sensor speaks, ${e.values[0]} lux")
+            seen = e.values[0]
         }
 
         override fun onAccuracyChanged(s: Sensor?, a: Int) {}
     }
+
+    /** Whether the tablet tells how light the room is. */
+    fun seesLight() = lux >= 0
 
     /** For Settings: what the light sensor says now. */
     fun roomNow(): String = if (lux < 0) "This tablet has no light sensor." else "The room now: ${lux.toInt()} lux, so ${(roomFactor() * 100).toInt()}% of it."
