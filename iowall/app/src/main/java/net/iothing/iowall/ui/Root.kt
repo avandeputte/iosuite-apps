@@ -3,6 +3,13 @@ package net.iothing.iowall.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import net.iothing.iowall.Dark
+import java.time.LocalTime
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +36,7 @@ import net.iothing.iowall.WallModel
 
 /** Everything on the screen: setting up or the wall, and over either what rings, a short word, and the night. */
 @Composable
-fun WallRoot(model: WallModel, dark: StateFlow<Boolean>, activity: MainActivity) {
+fun WallRoot(model: WallModel, dark: StateFlow<Dark>, activity: MainActivity) {
     val signedIn by model.signedIn.collectAsStateWithLifecycle()
     val isDark by dark.collectAsStateWithLifecycle()
     val toast by model.toast.collectAsStateWithLifecycle()
@@ -66,7 +73,25 @@ fun WallRoot(model: WallModel, dark: StateFlow<Boolean>, activity: MainActivity)
                 }
             }
 
-            if (isDark) Box(Modifier.fillMaxSize().background(Color.Black))
+            if (isDark != Dark.NO) Box(Modifier.fillMaxSize().background(Color.Black)) {
+                if (isDark == Dark.CLOCK) FaintClock()
+            }
         }
     }
+}
+
+/** The clock of a dark room: faint and warm on black, and a little elsewhere every minute, so it leaves no mark on
+ *  a screen that keeps one. */
+@Composable
+private fun BoxScope.FaintClock() {
+    var now by remember { mutableStateOf(LocalTime.now(zone())) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalTime.now(zone())
+            delay(1000L * (60 - now.second))
+        }
+    }
+    val m = now.hour * 60 + now.minute
+    Text(clockText(now.hour, now.minute), Modifier.align(Alignment.Center).offset(x = p((m * 37) % 121 - 60), y = p((m * 53) % 81 - 40)),
+        color = Color(0x47E6D2BC), fontSize = f(190), fontWeight = FontWeight.ExtraLight, maxLines = 1, softWrap = false)
 }

@@ -284,6 +284,10 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
             Stepper(if (Prefs.nightBright == 0) "Black" else "${Prefs.nightBright}%", { Prefs.nightBright = (Prefs.nightBright - 5).coerceAtLeast(0); changed() },
                 { Prefs.nightBright = (Prefs.nightBright + 5).coerceAtMost(100); changed() })
         }
+        SetRow("In the dark, only a clock", "When the room is dark the wall gives way to a faint clock on black, and a touch brings it back for half a minute." +
+            if (activity.seesLight()) "" else " This tablet has no light sensor: it does so in the night's hours.") {
+            Btn(if (Prefs.darkClock) "On" else "Off", on = Prefs.darkClock) { Prefs.darkClock = !Prefs.darkClock; changed() }
+        }
         SetRow("Volume", "Of timers and alarms.") {
             Stepper("${Prefs.volume}%", { Prefs.volume = (Prefs.volume - 10).coerceAtLeast(10); changed(); Alarms.beep() },
                 { Prefs.volume = (Prefs.volume + 10).coerceAtMost(100); changed(); Alarms.beep() })
