@@ -44,13 +44,19 @@ sealed interface VoiceState {
  * embeddings through the wake word's own model, which gives a score between 0 and 1. Nothing leaves the tablet until
  * the word is heard.
  *
+ * How high the score must be is a setting (BARS). The model's own bar of 0.5 lets the television and "Jarvis" alone
+ * through: on a tablet in a living room the phrase itself scored 0.89 to 0.99 and what woke it by mistake 0.54 to 0.64.
+ *
  * Then: a beep, the question is recorded until the room is quiet again, and sent to the start page
  * (POST /api/ha/assist/audio), which asks Home Assistant; the answer is shown and, when Settings says so, said aloud.
  */
 object Voice {
     private const val RATE = 16000
     private const val CHUNK = 1280            // 80 ms
-    private const val THRESHOLD = 0.5f
+    /** The score that wakes it, by Prefs.wakeSure; and what the settings call each. */
+    val BARS = floatArrayOf(0.5f, 0.8f, 0.92f)
+    val SURE = listOf("Easily", "Normal", "Strict")
+    private const val NEARLY = 0.3f           // a score from here on is written to the log, to set the bars by
     private const val MAX_QUESTION_MS = 12_000
     private const val QUIET_AFTER_MS = 900    // this long quiet after words: the question is over
     private const val NOTHING_MS = 6_000      // nothing stood out for this long: what there is, is sent
@@ -205,6 +211,8 @@ object Voice {
     private fun loop() {
         var detector: Detector? = null
         var triedAt = 0L
+        var peak = 0f      // of the pieces in a row that scored NEARLY or more
+        var pieces = 0
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(min, CHUNK * 2 * 8))
@@ -234,8 +242,20 @@ object Voice {
                     val level = rms(buf, CHUNK)
                     recent[recentAt++ % recent.size] = level
                     val score = detector?.feed(buf) ?: 0f
-                    woke = score >= THRESHOLD
-                    if (woke) Log.i(TAG, "voice: woke, score $score, room ${room().toInt()}, this piece ${level.toInt()}")
+                    // while something rings the model's own bar is enough: "Hey Jarvis, stop" is said over the ring,
+                    // and waking by mistake then costs nothing
+                    val bar = if (Alarms.ringing.value != null) BARS[0] else BARS[Prefs.wakeSure]
+                    woke = score >= bar
+                    if (score >= NEARLY) {
+                        peak = maxOf(peak, score)
+                        pieces++
+                    }
+                    if (woke) Log.i(TAG, "voice: woke, score $score at the bar $bar, piece $pieces of the rise, room ${room().toInt()}, this piece ${level.toInt()}")
+                    else if (score < NEARLY && pieces > 0) Log.i(TAG, "voice: not woken, score up to $peak over $pieces pieces, the bar $bar")
+                    if (woke || score < NEARLY) {
+                        peak = 0f
+                        pieces = 0
+                    }
                 }
                 if (woke || askAsked) {
                     askAsked = false
