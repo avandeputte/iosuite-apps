@@ -98,6 +98,9 @@ tablet with no account on it. So: a tablet fresh from a factory reset, and a com
 
    `set-device-owner` answers "Success". When it says there are accounts on the device, an account was added in
    step 1: remove it in Settings › Passwords & accounts (or reset again).
+   On a tablet where the person is not Android's first user (Amazon's tablets of 2026, on Android 16: `adb shell am
+   get-current-user` answers 10, not 0), the owner is set in that person's user:
+   `adb shell dpm set-device-owner --user current net.iothing.iowall/.AdminReceiver`.
 4. On the tablet: type the start page's address (`192.168.1.20:8600`, or `https://start.example.com` when no sign-in
    page such as Cloudflare Access stands in front of it), then let it in: scan the QR code with your phone, or open
    the start page at `#/pair` and type the code. Or sign in on the tablet with your name and password. The tablet
@@ -159,3 +162,8 @@ The server side is in the start page: `iostart/wall.py`, and `iostart/homeassist
 LiteRT. The app does not carry the models: it fetches three files (about 4 MB) from that project's release the first
 time listening is turned on. They are licensed
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (not for commercial use).
+
+The model gives each 80 ms of sound a score between 0 and 1. Its own bar of 0.5 lets the television and "Jarvis"
+alone wake the tablet, so *How easily it wakes* in the tablet's settings sets the bar: Easily 0.5, Normal 0.8 (as it
+comes), Strict 0.92. While a timer or an alarm rings the bar is 0.5, so that "Hey Jarvis, stop" is heard over it. Every
+score from 0.3 on is written to the log (`adb logcat -s iowall | grep voice:`), which is what to set the bars by.

@@ -4,4 +4,7 @@
         <force-lock />
         <disable-keyguard-features />
     </uses-policies>
+    <!-- A tablet whose user 0 is only the system's (Amazon's of 2026, Android 15 and later): the wall is the owner
+         in the one person's user there, where it runs. Without this line such a tablet refuses a device owner. -->
+    <headless-system-user headless-device-owner-mode="single_user" />
 </device-admin>

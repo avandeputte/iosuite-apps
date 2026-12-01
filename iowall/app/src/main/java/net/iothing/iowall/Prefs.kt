@@ -108,6 +108,11 @@ object Prefs {
         get() = p.getBoolean("listen", false)
         set(v) = bool("listen", v)
 
+    /** How sure the tablet must be that "Hey Jarvis" was said: 0 easily woken, 1 as a rule, 2 strict (Voice.BARS). */
+    var wakeSure: Int
+        get() = p.getInt("wakeSure", 1).coerceIn(0, 2)
+        set(v) = int("wakeSure", v)
+
     /** The assistant's answer is said aloud as well as shown. */
     var speak: Boolean
         get() = p.getBoolean("speak", true)
