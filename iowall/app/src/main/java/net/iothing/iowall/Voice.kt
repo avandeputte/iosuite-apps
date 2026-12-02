@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.tensorflow.lite.Interpreter
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.format.DateTimeFormatter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -44,8 +45,8 @@ sealed interface VoiceState {
  * embeddings through the wake word's own model, which gives a score between 0 and 1. Nothing leaves the tablet until
  * the word is heard.
  *
- * How high the score must be is a setting (BARS). The model's own bar of 0.5 lets the television and "Jarvis" alone
- * through: on a tablet in a living room the phrase itself scored 0.89 to 0.99 and what woke it by mistake 0.54 to 0.64.
+ * A high score alone does not wake it (WakeGate): the model is as sure of talk that sounds alike, and of talk in the
+ * next room, as of the phrase said to the tablet. How strict it is is a setting.
  *
  * Then: a beep, the question is recorded until the room is quiet again, and sent to the start page
  * (POST /api/ha/assist/audio), which asks Home Assistant; the answer is shown and, when Settings says so, said aloud.
@@ -53,10 +54,8 @@ sealed interface VoiceState {
 object Voice {
     private const val RATE = 16000
     private const val CHUNK = 1280            // 80 ms
-    /** The score that wakes it, by Prefs.wakeSure; and what the settings call each. */
-    val BARS = floatArrayOf(0.5f, 0.8f, 0.92f)
+    /** What the settings call each of WakeGate.RULES, by Prefs.wakeSure. */
     val SURE = listOf("Easily", "Normal", "Strict")
-    private const val NEARLY = 0.3f           // a score from here on is written to the log, to set the bars by
     private const val MAX_QUESTION_MS = 12_000
     private const val QUIET_AFTER_MS = 900    // this long quiet after words: the question is over
     private const val NOTHING_MS = 6_000      // nothing stood out for this long: what there is, is sent
@@ -71,10 +70,12 @@ object Voice {
     @Volatile private var run = false
     @Volatile private var askAsked = false
     @Volatile private var note = ""
-    private val recent = FloatArray(25)       // the level of the last two seconds' pieces (RMS of 16-bit samples)
-    private var recentAt = 0
-    /** The room's own level: the quietest piece of the last two seconds (a voice has gaps; the room's hum has none). */
-    private fun room(): Float = recent.filter { it > 0f }.minOrNull() ?: 0f
+    private val gate = WakeGate()
+    private fun room(): Float = gate.room()
+
+    /** For Settings: the last time the wake word's score rose, and what came of it. */
+    @Volatile var last = ""
+        private set
 
     fun allowed(c: Context) = c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -211,8 +212,6 @@ object Voice {
     private fun loop() {
         var detector: Detector? = null
         var triedAt = 0L
-        var peak = 0f      // of the pieces in a row that scored NEARLY or more
-        var pieces = 0
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(min, CHUNK * 2 * 8))
@@ -240,21 +239,17 @@ object Voice {
                         detector = models()?.let { runCatching { Detector(it) }.onFailure { e -> note = "The wake word did not load: ${e.message}" }.getOrNull() }
                     }
                     val level = rms(buf, CHUNK)
-                    recent[recentAt++ % recent.size] = level
                     val score = detector?.feed(buf) ?: 0f
-                    // while something rings the model's own bar is enough: "Hey Jarvis, stop" is said over the ring,
-                    // and waking by mistake then costs nothing
-                    val bar = if (Alarms.ringing.value != null) BARS[0] else BARS[Prefs.wakeSure]
-                    woke = score >= bar
-                    if (score >= NEARLY) {
-                        peak = maxOf(peak, score)
-                        pieces++
-                    }
-                    if (woke) Log.i(TAG, "voice: woke, score $score at the bar $bar, piece $pieces of the rise, room ${room().toInt()}, this piece ${level.toInt()}")
-                    else if (score < NEARLY && pieces > 0) Log.i(TAG, "voice: not woken, score up to $peak over $pieces pieces, the bar $bar")
-                    if (woke || score < NEARLY) {
-                        peak = 0f
-                        pieces = 0
+                    // while something rings the easy rule is enough: "Hey Jarvis, stop" is said over the ring, and
+                    // waking by mistake then costs nothing
+                    val rule = WakeGate.RULES[if (Alarms.ringing.value != null) 0 else Prefs.wakeSure]
+                    when (val v = gate.feed(level, score, rule)) {
+                        is WakeGate.Verdict.Woke -> {
+                            woke = true
+                            told("woke", v.score, v.pieces, v.loud, v.needs, rule)
+                        }
+                        is WakeGate.Verdict.Not -> told(if (v.tooQuiet) "not woken, too far away" else "not woken, too short", v.score, v.pieces, v.loud, v.needs, rule)
+                        WakeGate.Verdict.No -> {}
                     }
                 }
                 if (woke || askAsked) {
@@ -268,6 +263,7 @@ object Voice {
                         Alarms.hold(false)
                     }
                     detector?.reset()
+                    gate.reset()
                 }
                 if (!Prefs.listen) break   // asked by the button only: done
             }
@@ -277,6 +273,14 @@ object Voice {
             detector?.close()
             if (_state.value is VoiceState.Listening || _state.value is VoiceState.Thinking) _state.value = VoiceState.Idle
         }
+    }
+
+    /** A rise of the wake word's score and what came of it: to the log, and (from the model's own bar on) to Settings. */
+    private fun told(what: String, score: Float, pieces: Int, loud: Float, needs: Float, rule: WakeGate.Rule) {
+        val line = "$what: score %.2f, %d of the %d pieces needed at %.2f, loudness %d of the %d needed (the room's quiet %d)"
+            .format(score, pieces, rule.pieces, rule.bar, loud.toInt(), needs.toInt(), gate.quiet.toInt())
+        Log.i(TAG, "voice: $line")
+        if (score >= 0.5f) last = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEE HH:mm")) + " $line"
     }
 
     private fun beep(tone: Int = ToneGenerator.TONE_PROP_BEEP) {

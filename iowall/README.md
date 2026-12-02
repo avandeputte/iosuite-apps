@@ -167,7 +167,21 @@ LiteRT. The app does not carry the models: it fetches three files (about 4 MB) f
 time listening is turned on. They are licensed
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (not for commercial use).
 
-The model gives each 80 ms of sound a score between 0 and 1. Its own bar of 0.5 lets the television and "Jarvis"
-alone wake the tablet, so *How easily it wakes* in the tablet's settings sets the bar: Easily 0.5, Normal 0.8 (as it
-comes), Strict 0.92. While a timer or an alarm rings the bar is 0.5, so that "Hey Jarvis, stop" is heard over it. Every
-score from 0.3 on is written to the log (`adb logcat -s iowall | grep voice:`), which is what to set the bars by.
+The model gives each 80 ms of sound a score between 0 and 1, and a high score alone does not wake the tablet
+(`WakeGate.kt`): the model is as sure of talk that only sounds alike, and of talk in the next room, as of the phrase said
+to the tablet. Measured with the phrase and with household talk full of near misses ("Hey Travis", "the Jarvis
+family"), in fifty synthetic voices: at the model's own bar of 0.5 that talk woke it 44 times an hour, and at 0.92
+still about 28 times, because what it mistakes it mistakes confidently. What tells them apart is how long the score
+lasts and how loud the voice is:
+
+| *How easily it wakes* | a score of | in | by a voice | phrases caught | mistakes an hour, of talk in the same room |
+|---|---|---|---|---|---|
+| Easily | 0.5 | one piece | of any loudness | 96% | 44 |
+| Normal | 0.8 | 3 of the last 4 pieces | 6 times the room's quiet | 93% | 12 |
+| Strict | 0.9 | 3 of the last 5 pieces | 12 times the room's quiet | 92% | 5 |
+
+The room's quiet is the lowest level the microphone has heard (it creeps up so slowly that a night resets it), so the
+loudness asked for does not depend on the tablet's microphone; on a Pixel Tablet the quiet is about 6, a voice in the
+room 300 and more (talk in the next room has not been measured there; it should stay well under the 70 asked for). While a timer or an alarm rings the rule is the easy one, so
+that "Hey Jarvis, stop" is heard over it. Every rise of the score is written to the log with what came of it (`adb
+logcat -s iowall | grep voice:`), and the last one is shown in the tablet's settings under *How easily it wakes*.
