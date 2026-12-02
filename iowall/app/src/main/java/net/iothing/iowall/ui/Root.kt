@@ -116,11 +116,11 @@ private fun BoxScope.FaintClock() {
                 val today = LocalDate.now(zone())
                 alarms.forEach { a ->
                     val day = if (a.days == 0 && a.after > 0) Instant.ofEpochMilli(a.after).atZone(zone()).toLocalDate() else null
-                    val days = AlarmWords.days(a.days, day, today).takeIf { it != "every day" }.orEmpty()
+                    val days = AlarmWords.daysShort(a.days, day, today)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
                         Icon(Icons.Filled.Alarm, null, Modifier.size(p(40)), tint = Color(NightFace.DIGIT))
                         Text(AlarmWords.time(a.hour, a.minute, Prefs.clock24), color = Color(NightFace.DOT), fontSize = f(40), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        if (days.isNotEmpty()) Text(days, color = Color(NightFace.WHERE_THEY_MEET).copy(alpha = 1f), fontSize = f(30), maxLines = 1)
+                        if (days.isNotEmpty()) Text(days, color = Color(NightFace.DIGIT), fontSize = f(30), maxLines = 1)
                     }
                 }
             }

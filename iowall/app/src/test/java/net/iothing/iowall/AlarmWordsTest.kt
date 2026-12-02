@@ -139,5 +139,14 @@ class AlarmWordsTest {
         assertEquals("tomorrow", AlarmWords.days(0, today.plusDays(1), today))
         assertEquals("on Friday", AlarmWords.days(0, today.plusDays(4), today))
         assertEquals("", AlarmWords.days(0, null, today))
+        // under the clock of a dark room
+        assertEquals("", AlarmWords.daysShort(AlarmWords.EVERY_DAY, null, today))
+        assertEquals("weekdays", AlarmWords.daysShort(AlarmWords.WEEKDAYS, null, today))
+        assertEquals("weekends", AlarmWords.daysShort(AlarmWords.WEEKENDS, null, today))
+        assertEquals("Mon Wed Fri", AlarmWords.daysShort(0b0101010, null, today))
+        assertEquals("today", AlarmWords.daysShort(0, today, today))
+        assertEquals("tomorrow", AlarmWords.daysShort(0, today.plusDays(1), today))
+        assertEquals("Fri", AlarmWords.daysShort(0, today.plusDays(4), today))
+        assertEquals("", AlarmWords.daysShort(0, null, today))
     }
 }
