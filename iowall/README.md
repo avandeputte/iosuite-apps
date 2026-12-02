@@ -75,14 +75,20 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   today"). The house's own alarm ("arm the alarm") stays Home Assistant's.
 - **Brightness:** by day as bright as the room (the tablet's light sensor), up to what Settings allows. At night,
   from 22:00 to 06:00 by default, it dims: by 5% down to 5%, then by one to "Lowest", the least light the screen
-  gives, and "Black". A touch lights it for 30 seconds.
-- **In the dark, only a clock:** when the room is dark (under 3 lux for ten seconds) the wall gives way to a clock on
-  black at the screen's lowest brightness, at any hour: the time in heavy round blue digits as wide as the screen,
-  and small under it the alarms that are set (three at most, each with its days). It stands a little elsewhere every
-  minute, so it leaves no mark on the screen. A touch or "Hey Jarvis" brings the wall back for 30 seconds, and so
-  does the light. A tablet without a light sensor does so in the night's hours, and so does a night brightness of
-  Black. Settings turns it off. The digits are [Nunito](https://github.com/googlefonts/nunito) Black, under the SIL
-  Open Font License (`licenses/Nunito-OFL.txt`); the app carries only its ten digits.
+  gives, and under that the screen is off (or shows the clock below). A touch lights it for 30 seconds.
+- **In the dark:** when the room is dark (under 3 lux for ten seconds), at any hour, the wall gives way to what
+  Settings say: a clock, the screen off, or nothing. A tablet without a light sensor does so in the night's hours.
+  - **A clock** on black at the screen's lowest brightness: the time in heavy round blue digits as wide as the
+    screen, and small under it the alarms that are set (three at most, each with its days). It stands a little
+    elsewhere every minute, so it leaves no mark on the screen. A touch or "Hey Jarvis" brings the wall back for 30
+    seconds, and so does the light. The digits are [Nunito](https://github.com/googlefonts/nunito) Black, under the
+    SIL Open Font License (`licenses/Nunito-OFL.txt`); the app carries only its ten digits.
+  - **The screen off**, really: a black picture still glows on a screen with a light behind it, so the device owner
+    turns the screen off (`lockNow`). A screen that is off feels no touch. It comes back on for an alarm or a timer
+    that rings, for "Hey Jarvis" (a small foreground service keeps the microphone the wall's while the screen is
+    off), when the room is lit again, and by the tablet's own button, which counts as a touch: the wall stays for 30
+    seconds. On a tablet that is not locked to the wall the screen is only no longer kept on, and Android's own
+    screen timeout turns it off.
 - **Updates itself** at 3 AM from the release [`iowall-latest`](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest)
   (Settings turns that off, and has "Check and update").
 
@@ -155,6 +161,7 @@ request that changes this folder and, on main, publishes the release the tablets
 | `WallModel.kt` | the feed every minute, the photos (`/api/wall/photo/<id>.jpg`), the views' data (`/api/trmnl/<screen>`, `/api/wall/days`, `/api/weather`, `/api/news/items`), the tablet's room (`/api/ha/rooms`), the taps |
 | `Alarms.kt` | timers, alarms, their sound |
 | `Voice.kt` | the wake word, the question, the answer (`/api/ha/assist/audio`) |
+| `ListenService.kt` | the foreground service that keeps the microphone while the screen is off |
 | `TimerWords.kt` | "a timer for ten minutes" as seconds and a name (tested: `app/src/test`) |
 | `AlarmWords.kt` | "an alarm for seven on weekdays" as an hour, a minute and its days (tested: `app/src/test`) |
 | `Music.kt` | the Music Assistant player: SlimProto to the server, the stream played with ExoPlayer |

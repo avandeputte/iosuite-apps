@@ -75,10 +75,13 @@ object Prefs {
         get() = p.getInt("nightBright", 10)
         set(v) = int("nightBright", v)
 
-    /** In a dark room the wall gives way to a faint clock on black (MainActivity.night). */
-    var darkClock: Boolean
-        get() = p.getBoolean("darkClock", true)
-        set(v) = bool("darkClock", v)
+    /** What a dark room makes of the wall (MainActivity.night): nothing, a faint clock on black, or the screen off. */
+    const val DARK_NOTHING = 0
+    const val DARK_CLOCK = 1
+    const val DARK_OFF = 2
+    var inDark: Int
+        get() = p.getInt("inDark", DARK_CLOCK)
+        set(v) = int("inDark", v)
 
     /** By day the brightness follows the room's light (the tablet's light sensor), up to dayBright. */
     var autoBright: Boolean
