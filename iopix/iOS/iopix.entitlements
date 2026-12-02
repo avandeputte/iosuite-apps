@@ -11,6 +11,7 @@
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)group.net.iothing.iopix</string>
+		<string>$(AppIdentifierPrefix)net.iothing.suite</string>
 	</array>
 </dict>
 </plist>

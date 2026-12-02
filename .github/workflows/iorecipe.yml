@@ -5,7 +5,7 @@ name: iorecipe
 
 on:
   pull_request:
-    paths: ["iorecipe/**", ".github/workflows/iorecipe.yml"]
+    paths: ["iorecipe/**", "shared/**", ".github/workflows/iorecipe.yml"]
   workflow_dispatch:
 
 defaults:

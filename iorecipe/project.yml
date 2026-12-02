@@ -66,6 +66,8 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.net.iothing.iorecipe
+        # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
+        keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.iorecipe", "$(AppIdentifierPrefix)net.iothing.suite"]
 
   # "ioRecipe" in the share sheet: the recipe on the page a browser shows is imported by the server.
   ioRecipeShare:

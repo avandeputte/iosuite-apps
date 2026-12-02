@@ -27,6 +27,11 @@ targets:
       - iOS
       - Shared
       - path: ../shared/DeviceSignIn
+    entitlements:
+      path: iOS/ioMoney.entitlements
+      properties:
+        # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
+        keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.iomoney", "$(AppIdentifierPrefix)net.iothing.suite"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.iothing.iomoney

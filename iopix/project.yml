@@ -29,7 +29,8 @@ targets:
       properties:
         com.apple.security.application-groups: [group.net.iothing.iopix]
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)net.iothing.iopix
-        keychain-access-groups: ["$(AppIdentifierPrefix)group.net.iothing.iopix"]
+        # the second: the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn)
+        keychain-access-groups: ["$(AppIdentifierPrefix)group.net.iothing.iopix", "$(AppIdentifierPrefix)net.iothing.suite"]
     info:
       path: iOS/Info.plist
       properties:

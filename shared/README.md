@@ -19,3 +19,21 @@ The one sign-in of ioStart, ioPix, ioNote, ioHealthSync, ioRecipe and ioMoney: t
 - Every request after that: `Authorization: Bearer <app password>`.
 - Sign out: `DELETE <app base>/api/auth/device` with the Bearer header, then the Keychain item is removed.
 - A 401 later (the password was removed in Settings › Account): the sign-in screen again, address and name filled in.
+
+### One sign-in for all the apps of a device
+
+The iPhone and iPad apps share the sign-in, so the address, name and password are typed once per device:
+
+- After a sign-in with the password, the app leaves its address (without the app's folder), name and app password
+  in the Keychain group `69M2JRAT8P.net.iothing.suite` (`SharedSignIn`). Every iOS app lists that group in its
+  `keychain-access-groups` entitlement, after its own group so its own items stay where they were.
+- An app that was never signed in on this device signs itself in with it without a word:
+  `POST <app base>/api/auth/device` with `{name, appPassword, label, scope: ""}` gets it an app password of its own
+  (the server takes only a password a device sign-in made, with no limit, of the same person). ioNote and
+  ioHealthSync do it at launch (their sign-in screen is opened from Settings); the others when the sign-in screen
+  appears.
+- An app that was signed in before (and signed out, or lost its password) does not: its sign-in screen offers
+  **Sign In as <name>** above the fields, which are filled with the address and name.
+- Signing out stays per app. The shared sign-in is forgotten when the app password it holds is given back or no
+  longer taken, and the next sign-in with a password leaves a new one.
+- The Mac and Apple TV apps are signed without the group: they neither read nor leave one.

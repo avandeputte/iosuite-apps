@@ -78,6 +78,8 @@ targets:
       path: iOS/ionotes.entitlements
       properties:
         com.apple.security.application-groups: [group.net.iothing.ionotes]
+        # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
+        keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.ionotes", "$(AppIdentifierPrefix)net.iothing.suite"]
     info:
       path: iOS/Info.plist
       properties:

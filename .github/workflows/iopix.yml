@@ -5,7 +5,7 @@ name: iopix
 
 on:
   pull_request:
-    paths: ["iopix/**", ".github/workflows/iopix.yml"]
+    paths: ["iopix/**", "shared/**", ".github/workflows/iopix.yml"]
   workflow_dispatch:
 
 defaults:

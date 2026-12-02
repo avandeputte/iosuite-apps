@@ -10,6 +10,11 @@ import UIKit
 // server asks for it). POST <app base>/api/auth/device trades them for an app password of this device, which is kept
 // in the Keychain and sent as "Authorization: Bearer <app password>" with every request after that. The typed password
 // is never kept. Signing out gives the app password back (DELETE <app base>/api/auth/device) and forgets it.
+//
+// The apps of one device share the sign-in (SharedSignIn): the first one signed in leaves its address, name and app
+// password in a Keychain group every ioSuite app is signed with, and an app opened for the first time hands that
+// password to the server (POST <app base>/api/auth/device with appPassword) for one of its own, so nobody types the
+// address, name and password in each app.
 
 /// What tells one app from another in the sign-in.
 struct DeviceApp {
@@ -149,15 +154,40 @@ enum DeviceSignIn {
         var settings: [String: Any]
     }
 
+    /// What proves who signs in: the password typed (and the code, once the server asked for it), or the app
+    /// password another ioSuite app of this device got (SharedSignIn).
+    enum Secret {
+        case typed(password: String, code: String?)
+        case otherApp(String)
+    }
+
     /// Signs in at the first address that has the app. `code` only once the server asked for it (needsCode).
     static func signIn(app: DeviceApp, address typed: String, name: String, password: String, code: String?) async throws -> Answer {
+        try await signIn(app: app, address: typed, name: name, secret: .typed(password: password, code: code))
+    }
+
+    /// Signs this app in with the sign-in another ioSuite app of this device left (SharedSignIn), and saves it: nil
+    /// when there is none, or the server no longer takes it (that app signed out, or its password was removed).
+    /// `onlyFirstTime`: not for an app that was signed in here before (signed out on purpose, or its password removed):
+    /// that one offers it on its sign-in screen instead.
+    static func signInWithOtherApp(_ app: DeviceApp, onlyFirstTime: Bool = true) async -> Answer? {
+        let store = DeviceCredentialStore(app: app)
+        guard store.load() == nil, let shared = SharedSignIn.read(), !(onlyFirstTime && store.lastAddress != nil) else { return nil }
+        guard let answer = try? await signIn(app: app, address: shared.address, name: shared.name, secret: .otherApp(shared.password)) else {
+            return nil
+        }
+        store.save(answer.credential)
+        return answer
+    }
+
+    static func signIn(app: DeviceApp, address typed: String, name: String, secret: Secret) async throws -> Answer {
         let urls = candidates(typed, app: app)
         guard !urls.isEmpty else { throw DeviceSignInError.badAddress }
         let address = tidy(typed)?.absoluteString ?? typed
         var lastError: Error = DeviceSignInError.notFound
         for (i, base) in urls.enumerated() {
             do {
-                var answer = try await signIn(app: app, base: base, name: name, password: password, code: code)
+                var answer = try await signIn(app: app, base: base, name: name, secret: secret)
                 answer.credential.address = address
                 if i > 0, let verify = app.verifyPlain, !(await verify(base, answer.credential.password)) {
                     await signOut(answer.credential)  // another app answered at the plain address: give its password back
@@ -180,14 +210,19 @@ enum DeviceSignIn {
         throw lastError
     }
 
-    private static func signIn(app: DeviceApp, base: URL, name: String, password: String, code: String?) async throws -> Answer {
+    private static func signIn(app: DeviceApp, base: URL, name: String, secret: Secret) async throws -> Answer {
         var r = URLRequest(url: base.appendingPathComponent("api/auth/device"))
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
-        var body: [String: Any] = ["name": name.trimmingCharacters(in: .whitespacesAndNewlines), "password": password,
-                                   "label": label(for: app), "scope": ""]
-        if let code, !code.isEmpty { body["code"] = code.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var body: [String: Any] = ["name": name.trimmingCharacters(in: .whitespacesAndNewlines), "label": label(for: app), "scope": ""]
+        switch secret {
+        case .typed(let password, let code):
+            body["password"] = password
+            if let code, !code.isEmpty { body["code"] = code.trimmingCharacters(in: .whitespacesAndNewlines) }
+        case .otherApp(let appPassword):
+            body["appPassword"] = appPassword
+        }
         r.httpBody = try JSONSerialization.data(withJSONObject: body)
         let data: Data, http: HTTPURLResponse
         do {
@@ -265,6 +300,7 @@ enum DeviceSignIn {
 
     /// Gives this device's app password back to the server. Failing quietly: the device forgets it either way.
     static func signOut(_ credential: DeviceCredential) async {
+        SharedSignIn.forget(ifItIs: credential.password)  // given back: no other app can sign in with it any more
         var r = URLRequest(url: credential.base.appendingPathComponent("api/auth/device"))
         r.httpMethod = "DELETE"
         r.timeoutInterval = 10
@@ -295,6 +331,7 @@ struct DeviceCredentialStore {
 
     /// Forgets the app password and keeps the address and name, to fill the sign-in screen with again.
     func forgetPassword() {
+        if let pw = DeviceKeychain(app: app).read() { SharedSignIn.forget(ifItIs: pw) }
         DeviceKeychain(app: app).delete()
     }
 
@@ -359,5 +396,59 @@ struct DeviceKeychain {
 
     func delete() {
         for q in queries() { SecItemDelete(q as CFDictionary) }
+    }
+}
+
+
+/// The sign-in the ioSuite apps of this device share: the address, the name and the app password of the app signed in
+/// last, in a Keychain group every app is signed with (keychain-access-groups "$(AppIdentifierPrefix)net.iothing.suite").
+/// An app signed without that group (the Mac and Apple TV apps) neither reads nor leaves one.
+enum SharedSignIn {
+    static let accessGroup = "69M2JRAT8P.net.iothing.suite"
+    private static let service = "net.iothing.suite.signin"
+
+    struct Item: Codable, Equatable {
+        var address: String
+        var name: String
+        var password: String
+    }
+
+    private static var query: [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service,
+                                kSecAttrAccount as String: "device",
+                                kSecAttrAccessGroup as String: accessGroup]
+        #if os(macOS)
+        q[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        return q
+    }
+
+    static func read() -> Item? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+              let item = try? JSONDecoder().decode(Item.self, from: data), !item.password.isEmpty else { return nil }
+        return item
+    }
+
+    /// After a sign-in: this app's address (without the app's folder, when it was typed with it: the suite's address),
+    /// name and app password, for the other apps to sign in with.
+    static func write(_ c: DeviceCredential, app: DeviceApp) {
+        var address = c.address
+        if !app.folder.isEmpty, address.lowercased().hasSuffix("/" + app.folder) { address.removeLast(app.folder.count + 1) }
+        guard let data = try? JSONEncoder().encode(Item(address: address, name: c.name, password: c.password)) else { return }
+        SecItemDelete(query as CFDictionary)
+        var q = query
+        q[kSecValueData as String] = data
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(q as CFDictionary, nil)
+    }
+
+    /// Forgets the shared sign-in when it is this app password (given back, or no longer taken by the server).
+    static func forget(ifItIs password: String) {
+        if read()?.password == password { SecItemDelete(query as CFDictionary) }
     }
 }

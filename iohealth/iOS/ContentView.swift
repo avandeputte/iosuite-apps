@@ -103,7 +103,13 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { autoSyncOnOpen() }
         }
-        .task { autoSyncOnOpen() }
+        .task {
+            // the first time: signed in the way the other ioSuite apps of this iPhone are (shared/DeviceSignIn)
+            if engine.credential == nil, let answer = await DeviceSignIn.signInWithOtherApp(.iohealth) {
+                engine.signedIn(answer.credential)
+            }
+            autoSyncOnOpen()
+        }
     }
 
     private func autoSyncOnOpen() {

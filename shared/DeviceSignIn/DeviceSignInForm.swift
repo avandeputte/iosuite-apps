@@ -16,12 +16,24 @@ struct DeviceSignInForm: View {
     @State private var working = false
     @State private var failure: String?
     @State private var filled = false
+    /// The sign-in another ioSuite app of this device left (SharedSignIn), offered when this app was signed in before.
+    @State private var shared: SharedSignIn.Item?
 
     private enum Field { case address, name, password, code }
     @FocusState private var focus: Field?
 
     var body: some View {
         Form {
+            if let shared, !working {
+                Section {
+                    Button("Sign In as \(shared.name)", action: useShared)
+                } header: {
+                    Text("Your other ioSuite apps")
+                } footer: {
+                    Text("Signs \(app.name) in to \(URL(string: shared.address)?.host ?? shared.address) the way your other ioSuite apps on this device are, without typing your password.")
+                }
+            }
+
             Section {
                 TextField("Server address", text: $address, prompt: Text("https://start-api.example.com"))
                     .focused($focus, equals: .address)
@@ -91,9 +103,32 @@ struct DeviceSignInForm: View {
             guard !filled else { return }
             filled = true
             let store = DeviceCredentialStore(app: app)
-            address = store.lastAddress ?? ""
-            name = store.lastName ?? ""
+            let other = SharedSignIn.read()
+            address = store.lastAddress ?? other?.address ?? ""
+            name = store.lastName ?? other?.name ?? ""
             focus = address.isEmpty ? .address : name.isEmpty ? .name : .password
+            if store.lastAddress == nil, other != nil {
+                useShared()  // the first time: signed in like the other apps without a word
+            } else {
+                shared = other
+            }
+        }
+    }
+
+    /// Signs in with the sign-in another ioSuite app of this device has; when the server no longer takes it, the form
+    /// stays as it is (address and name filled in) for the password to be typed.
+    private func useShared() {
+        guard !working else { return }
+        failure = nil
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            if let answer = await DeviceSignIn.signInWithOtherApp(app, onlyFirstTime: false) {
+                onSignedIn(answer)
+            } else {
+                if shared != nil { failure = "That sign-in no longer works. Sign in with your password." }
+                shared = nil
+            }
         }
     }
 
@@ -107,6 +142,7 @@ struct DeviceSignInForm: View {
             do {
                 let answer = try await DeviceSignIn.signIn(app: app, address: typedAddress, name: typedName, password: typedPassword, code: typedCode)
                 DeviceCredentialStore(app: app).save(answer.credential)
+                SharedSignIn.write(answer.credential, app: app)  // for the other ioSuite apps of this device
                 password = ""
                 code = ""
                 onSignedIn(answer)

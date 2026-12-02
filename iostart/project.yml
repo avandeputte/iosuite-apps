@@ -71,6 +71,8 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.net.iothing.iostart
+        # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
+        keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.iostart", "$(AppIdentifierPrefix)net.iothing.suite"]
 
   ioStartShare:
     type: app-extension
