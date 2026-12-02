@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.6.3"
+    MARKETING_VERSION: "1.7.0"
     CURRENT_PROJECT_VERSION: "1"
     # your Apple team id (Xcode › Settings › Accounts), the same as iopix
     DEVELOPMENT_TEAM: 69M2JRAT8P
@@ -78,6 +78,8 @@ targets:
       path: iOS/ionotes.entitlements
       properties:
         com.apple.security.application-groups: [group.net.iothing.ionotes]
+        # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
+        keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.ionotes", "$(AppIdentifierPrefix)net.iothing.suite"]
     info:
       path: iOS/Info.plist
       properties:

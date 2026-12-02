@@ -14,7 +14,7 @@ settings:
     DEVELOPMENT_TEAM: 69M2JRAT8P
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
+    MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -66,6 +66,8 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.net.iothing.iorecipe
+        # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
+        keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.iorecipe", "$(AppIdentifierPrefix)net.iothing.suite"]
 
   # "ioRecipe" in the share sheet: the recipe on the page a browser shows is imported by the server.
   ioRecipeShare:

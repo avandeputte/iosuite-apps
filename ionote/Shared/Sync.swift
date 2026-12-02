@@ -453,6 +453,10 @@ extension NotesStore {
 
     /// Who this device is signed in as; syncs once signed in.
     func refreshAccount() async {
+        if !ServerConfig.signedIn, let answer = await DeviceSignIn.signInWithOtherApp(ServerConfig.app) {
+            signedIn(answer)  // the first time: signed in the way the other ioSuite apps of this device are
+            return
+        }
         guard ServerConfig.signedIn else {
             account = nil
             syncStatus = ServerConfig.serverURL == nil ? .notConfigured : .signedOut

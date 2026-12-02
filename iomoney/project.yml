@@ -14,7 +14,7 @@ settings:
     DEVELOPMENT_TEAM: 69M2JRAT8P
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0.0"
+    MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -27,6 +27,11 @@ targets:
       - iOS
       - Shared
       - path: ../shared/DeviceSignIn
+    entitlements:
+      path: iOS/ioMoney.entitlements
+      properties:
+        # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
+        keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.iomoney", "$(AppIdentifierPrefix)net.iothing.suite"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.iothing.iomoney

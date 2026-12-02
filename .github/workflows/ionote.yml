@@ -5,7 +5,7 @@ name: ionote
 
 on:
   pull_request:
-    paths: ["ionote/**", ".github/workflows/ionote.yml"]
+    paths: ["ionote/**", "shared/**", ".github/workflows/ionote.yml"]
   workflow_dispatch:
 
 defaults:
