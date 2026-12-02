@@ -5,7 +5,7 @@ name: iohealth
 
 on:
   pull_request:
-    paths: ["iohealth/**", ".github/workflows/iohealth.yml"]
+    paths: ["iohealth/**", "shared/**", ".github/workflows/iohealth.yml"]
   workflow_dispatch:
 
 defaults:

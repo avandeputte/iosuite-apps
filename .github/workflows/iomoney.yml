@@ -5,7 +5,7 @@ name: iomoney
 
 on:
   pull_request:
-    paths: ["iomoney/**", ".github/workflows/iomoney.yml"]
+    paths: ["iomoney/**", "shared/**", ".github/workflows/iomoney.yml"]
   workflow_dispatch:
 
 defaults:

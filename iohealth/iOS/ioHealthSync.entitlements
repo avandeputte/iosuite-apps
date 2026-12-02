@@ -8,5 +8,10 @@
 	<array/>
 	<key>com.apple.developer.healthkit.background-delivery</key>
 	<true/>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)net.iothing.ioHealthSync</string>
+		<string>$(AppIdentifierPrefix)net.iothing.suite</string>
+	</array>
 </dict>
 </plist>

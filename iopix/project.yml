@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.4.8"  # the iPhone, iPad and Mac app; the Apple TV app has its own below
+    MARKETING_VERSION: "1.5.0"  # the iPhone, iPad and Mac app; the Apple TV app has its own below
     CURRENT_PROJECT_VERSION: "1"
     # your Apple team id goes here (Xcode › Settings › Accounts); see README
     DEVELOPMENT_TEAM: 69M2JRAT8P
@@ -29,7 +29,8 @@ targets:
       properties:
         com.apple.security.application-groups: [group.net.iothing.iopix]
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)net.iothing.iopix
-        keychain-access-groups: ["$(AppIdentifierPrefix)group.net.iothing.iopix"]
+        # the second: the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn)
+        keychain-access-groups: ["$(AppIdentifierPrefix)group.net.iothing.iopix", "$(AppIdentifierPrefix)net.iothing.suite"]
     info:
       path: iOS/Info.plist
       properties:

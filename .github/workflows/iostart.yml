@@ -5,7 +5,7 @@ name: iostart
 
 on:
   pull_request:
-    paths: ["iostart/**", ".github/workflows/iostart.yml"]
+    paths: ["iostart/**", "shared/**", ".github/workflows/iostart.yml"]
   workflow_dispatch:
 
 defaults:
