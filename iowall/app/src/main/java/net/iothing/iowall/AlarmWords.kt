@@ -272,4 +272,20 @@ object AlarmWords {
         day == today.plusDays(1) -> "tomorrow"
         else -> "on " + DAY[day.dayOfWeek.value % 7].replaceFirstChar(Char::uppercase)
     }
+
+    /** The same in a word or two, for under the clock of a dark room: "weekdays", "Mon Wed Fri", "tomorrow", "Fri";
+     *  nothing for every day. */
+    fun daysShort(days: Int, day: LocalDate?, today: LocalDate): String {
+        fun short(i: Int) = DAY[i].take(3).replaceFirstChar(Char::uppercase)
+        return when {
+            days == EVERY_DAY -> ""
+            days == WEEKDAYS -> "weekdays"
+            days == WEEKENDS -> "weekends"
+            days != 0 -> DAY.indices.filter { days shr it and 1 == 1 }.joinToString(" ") { short(it) }
+            day == null -> ""
+            day == today -> "today"
+            day == today.plusDays(1) -> "tomorrow"
+            else -> short(day.dayOfWeek.value % 7)
+        }
+    }
 }
