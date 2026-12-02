@@ -75,10 +75,13 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   today"). The house's own alarm ("arm the alarm") stays Home Assistant's.
 - **Brightness:** by day as bright as the room (the tablet's light sensor), up to what Settings allows. At night,
   from 22:00 to 06:00 by default, it dims (or goes black); a touch lights it for 30 seconds.
-- **In the dark, only a clock:** when the room is dark (under 3 lux for ten seconds) the wall gives way to a faint
-  clock on black at the screen's lowest brightness, at any hour; a touch or "Hey Jarvis" brings the wall back for 30
-  seconds, and so does the light. A tablet without a light sensor does so in the night's hours, and so does a night
-  brightness of Black. Settings turns it off.
+- **In the dark, only a clock:** when the room is dark (under 3 lux for ten seconds) the wall gives way to a clock on
+  black at the screen's lowest brightness, at any hour: the time in heavy round blue digits as wide as the screen,
+  and small under it the alarms that are set (three at most, each with its days). It stands a little elsewhere every
+  minute, so it leaves no mark on the screen. A touch or "Hey Jarvis" brings the wall back for 30 seconds, and so
+  does the light. A tablet without a light sensor does so in the night's hours, and so does a night brightness of
+  Black. Settings turns it off. The digits are [Nunito](https://github.com/googlefonts/nunito) Black, under the SIL
+  Open Font License (`licenses/Nunito-OFL.txt`); the app carries only its ten digits.
 - **Updates itself** at 3 AM from the release [`iowall-latest`](https://github.com/avandeputte/iosuite-apps/releases/tag/iowall-latest)
   (Settings turns that off, and has "Check and update").
 

@@ -3,6 +3,17 @@ package net.iothing.iowall.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import net.iothing.iowall.NightFace
+import net.iothing.iowall.AlarmWords
+import java.time.LocalDate
+import java.time.Instant
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Image
 import net.iothing.iowall.Dark
 import java.time.LocalTime
 import androidx.compose.runtime.setValue
@@ -80,8 +91,8 @@ fun WallRoot(model: WallModel, dark: StateFlow<Dark>, activity: MainActivity) {
     }
 }
 
-/** The clock of a dark room: faint and warm on black, and a little elsewhere every minute, so it leaves no mark on
- *  a screen that keeps one. */
+/** The clock of a dark room (NightFace): the digits as wide as the screen, the alarms that are set small under them,
+ *  and all of it a little elsewhere every minute, so it leaves no mark on a screen that keeps one. */
 @Composable
 private fun BoxScope.FaintClock() {
     var now by remember { mutableStateOf(LocalTime.now(zone())) }
@@ -91,7 +102,28 @@ private fun BoxScope.FaintClock() {
             delay(1000L * (60 - now.second))
         }
     }
+    val changed by Alarms.alarmsChanged.collectAsStateWithLifecycle()
+    val alarms = remember(changed, now.hour) { Alarms.alarmsOn().take(3) }
     val m = now.hour * 60 + now.minute
-    Text(clockText(now.hour, now.minute), Modifier.align(Alignment.Center).offset(x = p((m * 37) % 121 - 60), y = p((m * 53) % 81 - 40)),
-        color = Color(0x47E6D2BC), fontSize = f(190), fontWeight = FontWeight.ExtraLight, maxLines = 1, softWrap = false)
+    BoxWithConstraints(Modifier.fillMaxSize().offset(x = p((m * 37) % 25 - 12), y = p((m * 53) % 17 - 8))) {
+        val px = LocalDensity.current.density
+        val w = (maxWidth.value * px).toInt()
+        val h = (maxHeight.value * px * if (alarms.isEmpty()) 0.80f else 0.70f).toInt()
+        val face = remember(w, h, now.hour, now.minute, Prefs.clock24) { NightFace.draw(w, h, now.hour, now.minute, Prefs.clock24).asImageBitmap() }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(face, null)
+            if (alarms.isNotEmpty()) Row(Modifier.padding(top = p(6)), horizontalArrangement = Arrangement.spacedBy(p(44)), verticalAlignment = Alignment.CenterVertically) {
+                val today = LocalDate.now(zone())
+                alarms.forEach { a ->
+                    val day = if (a.days == 0 && a.after > 0) Instant.ofEpochMilli(a.after).atZone(zone()).toLocalDate() else null
+                    val days = AlarmWords.days(a.days, day, today).takeIf { it != "every day" }.orEmpty()
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(10))) {
+                        Icon(Icons.Filled.Alarm, null, Modifier.size(p(40)), tint = Color(NightFace.DIGIT))
+                        Text(AlarmWords.time(a.hour, a.minute, Prefs.clock24), color = Color(NightFace.DOT), fontSize = f(40), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (days.isNotEmpty()) Text(days, color = Color(NightFace.WHERE_THEY_MEET).copy(alpha = 1f), fontSize = f(30), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
 }

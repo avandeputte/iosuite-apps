@@ -9,5 +9,6 @@ class WallApp : Application() {
         Prefs.init(this)
         Alarms.init(this)
         Net.kept = java.io.File(filesDir, "kept")
+        NightFace.init(assets)
     }
 }
