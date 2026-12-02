@@ -85,6 +85,9 @@ object Kiosk {
         }.onFailure { Log.w(TAG, "microphone", it) }
     }
 
+    /** Turns the screen off, really (no lock screen follows: there is none). False: only the device owner may. */
+    fun screenOff(c: Context): Boolean = isOwner(c) && runCatching { dpm(c).lockNow() }.onFailure { Log.w(TAG, "screen off", it) }.isSuccess
+
     /** Pins the wall (when the device owner allowed it). */
     fun lock(a: Activity) {
         if (!isOwner(a) || isLocked(a)) return

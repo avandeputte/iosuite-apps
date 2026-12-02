@@ -3,6 +3,7 @@ package net.iothing.iowall
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -111,6 +112,9 @@ object Voice {
 
     private fun start() {
         run = true
+        // heard while the screen is off too (ListenService); asked at every start, since Android refuses it to an app
+        // that is not in front, and the next time the wall is, it is allowed
+        runCatching { app.startService(Intent(app, ListenService::class.java)) }.onFailure { Log.i(TAG, "voice: the service did not start: ${it.message}") }
         if (worker != null) return
         worker = thread(name = "voice", isDaemon = true) {
             try {
@@ -120,6 +124,7 @@ object Voice {
                 note = "Listening stopped: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 worker = null
+                runCatching { app.stopService(Intent(app, ListenService::class.java)) }
             }
         }
     }
