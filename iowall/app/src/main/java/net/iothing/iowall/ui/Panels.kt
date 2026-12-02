@@ -280,9 +280,11 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
                 Stepper(clockText(Prefs.nightTo, 0), { Prefs.nightTo = (Prefs.nightTo + 23) % 24; changed() }, { Prefs.nightTo = (Prefs.nightTo + 1) % 24; changed() })
             }
         }
-        SetRow("Brightness at night", "At night the screen dims (all the way down: black, or the faint clock when that is on) and a touch lights it for half a minute.") {
-            Stepper(if (Prefs.nightBright == 0) "Black" else "${Prefs.nightBright}%", { Prefs.nightBright = (Prefs.nightBright - 5).coerceAtLeast(0); changed() },
-                { Prefs.nightBright = (Prefs.nightBright + 5).coerceAtMost(100); changed() })
+        SetRow("Brightness at night", "At night the screen dims and a touch lights it for half a minute. Lowest is as dim as this screen goes; Black is black, or the clock of a dark room when that is on.") {
+            // under 5% it goes by one: Lowest (1) is the least light the screen gives, Black (0) none
+            Stepper(when (Prefs.nightBright) { 0 -> "Black"; 1 -> "Lowest"; else -> "${Prefs.nightBright}%" },
+                { Prefs.nightBright = Prefs.nightBright.let { if (it > 5) it - 5 else it - 1 }.coerceAtLeast(0); changed() },
+                { Prefs.nightBright = Prefs.nightBright.let { if (it < 5) it + 1 else it + 5 }.coerceAtMost(100); changed() })
         }
         SetRow("In the dark, only a clock", "When the room is dark the wall gives way to a faint clock on black, and a touch brings it back for half a minute." +
             if (activity.seesLight()) "" else " This tablet has no light sensor: it does so in the night's hours.") {

@@ -74,7 +74,8 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   morning or evening is the next time the clock shows it, and what was understood is shown ("An alarm for 7:00 PM
   today"). The house's own alarm ("arm the alarm") stays Home Assistant's.
 - **Brightness:** by day as bright as the room (the tablet's light sensor), up to what Settings allows. At night,
-  from 22:00 to 06:00 by default, it dims (or goes black); a touch lights it for 30 seconds.
+  from 22:00 to 06:00 by default, it dims: by 5% down to 5%, then by one to "Lowest", the least light the screen
+  gives, and "Black". A touch lights it for 30 seconds.
 - **In the dark, only a clock:** when the room is dark (under 3 lux for ten seconds) the wall gives way to a clock on
   black at the screen's lowest brightness, at any hour: the time in heavy round blue digits as wide as the screen,
   and small under it the alarms that are set (three at most, each with its days). It stands a little elsewhere every
