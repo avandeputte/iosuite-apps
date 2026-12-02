@@ -151,7 +151,9 @@ class MainActivity : ComponentActivity() {
         val pct = if (atNight) Prefs.nightBright else if (Prefs.autoBright && lux >= 0) (Prefs.dayBright * roomFactor()).toInt() else Prefs.dayBright
         val black = atNight && pct == 0
         val lp = window.attributes
-        val want = if (clock || black) 0.01f else (pct.coerceIn(1, 100) / 100f)
+        // 0 asks for the least light the screen gives, not for none (a hundredth is two or three times that): it is
+        // what the clock of a dark room gets, and the night at "Lowest" (1)
+        val want = if (clock || black || pct <= 1) 0f else pct.coerceAtMost(100) / 100f
         if (lp.screenBrightness != want) {
             lp.screenBrightness = want
             window.attributes = lp
