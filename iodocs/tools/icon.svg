@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
+<stop offset="0" stop-color="#33122C"/>
+<stop offset="1" stop-color="#8C3468"/>
+</linearGradient>
+<radialGradient id="sun" cx="0.42" cy="0.38" r="0.7">
+<stop offset="0" stop-color="#FFE9AE"/>
+<stop offset="1" stop-color="#EDB94F"/>
+</radialGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFCF4"/>
+<stop offset="1" stop-color="#EFE7D4"/>
+</linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FBDD8E"/>
+<stop offset="1" stop-color="#E9B44A"/>
+</linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+<feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#000" flood-opacity="0.32"/>
+</filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+<feGaussianBlur stdDeviation="40"/>
+</filter>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<g filter="url(#sh)">
+<rect x="330" y="240" width="364" height="480" rx="30" fill="url(#paper)"/>
+</g>
+<circle cx="410" cy="340" r="52" fill="url(#sun)"/>
+<rect x="490" y="316" width="150" height="26" rx="13.0" fill="#C9A9B9"/>
+<rect x="490" y="366" width="110" height="26" rx="13.0" fill="#C9A9B9"/>
+<rect x="380" y="440" width="260" height="26" rx="13.0" fill="#C9A9B9"/>
+<rect x="380" y="502" width="220" height="26" rx="13.0" fill="#C9A9B9"/>
+<rect x="380" y="564" width="160" height="26" rx="13.0" fill="#C9A9B9"/>
+<rect x="380" y="626" width="240" height="26" rx="13.0" fill="#C9A9B9"/>
+<g fill="none" stroke="#FBF6EA" stroke-width="40" stroke-linecap="round" stroke-linejoin="round">
+<path d="M210 330 v-120 h120"/>
+<path d="M694 210 h120 v120"/>
+<path d="M814 690 v120 h-120"/>
+<path d="M330 810 h-120 v-120"/>
+</g>
+<rect x="250" y="560" width="524" height="80" fill="#fff" opacity="0.5" filter="url(#glow)"/>
+<rect x="250" y="588" width="524" height="22" rx="11" fill="#fff"/>
+</svg>

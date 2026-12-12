@@ -76,4 +76,4 @@ registers the ids and the group with the team on the first build.
     Shared/            in the app and the extension: the API, the account (keychain), the models, the amounts
     iOS/               the app: sign-in, the cards, a recipe, the form, import, settings
     ShareExtension/    Share › ioRecipe
-    tools/             testflight.sh, its export options, make_icon.py
+    tools/             testflight.sh, its export options, icon.svg (the app icon as drawn; the PNG in Assets is this at 1024 px)

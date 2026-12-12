@@ -2,7 +2,7 @@
 
 Save anything from the clipboard as a searchable note, on your Mac, iPhone and iPad, synced through
 your own [ioNote server](https://github.com/avandeputte/iosuite/tree/main/ionote).
-A sibling of iopix: the same two-tone name ("io" in gold), with its own deep-teal note-card icon.
+A sibling of iopix: the same two-tone name ("io" in gold), with its own deep-teal icon, a page with the sun rising behind it.
 
 <a href="https://apps.apple.com/app/ionote/id6828201341"><img src="../images/app-store-badge.svg" alt="Download ioNote on the App Store" height="40"></a>
 
@@ -151,7 +151,7 @@ Mac/
   Capture/           clipboard monitor, screenshot watcher, Services provider
   Views/             main window, inbox, notes, settings, menu bar
 iOS/                 the iPhone and iPad app (SwiftUI), sharing Shared/
-tools/make_icon.py   draws the app icon (needs Pillow and Poppins Bold; --ios for the square iPhone/iPad tile)
+tools/icon.svg       the app icon as drawn (the iPhone/iPad PNG is this at 1024 px); icon-mac.svg is the Mac's tile
 tools/testflight.sh  builds the iPhone/iPad app and uploads it to TestFlight
 ```
 

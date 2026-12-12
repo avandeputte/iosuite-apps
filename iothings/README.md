@@ -58,4 +58,4 @@ Needs a Mac with Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/X
     project.yml        the project, for XcodeGen
     Shared/            the API, the account (keychain), the models
     iOS/               the app: sign-in, things, a thing, places, upkeep, the editors, photos
-    tools/             testflight.sh, its export options, make_icon.py
+    tools/             testflight.sh, its export options, icon.svg (the app icon as drawn; the PNG in Assets is this at 1024 px)
