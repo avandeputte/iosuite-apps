@@ -139,6 +139,7 @@ struct BrowserView: View {
                 } label: {
                     Image(systemName: web.loading ? "xmark" : "arrow.clockwise")
                 }
+                .keyboardShortcut("r")
                 .disabled(!web.started)
                 .accessibilityLabel(web.loading ? "Stop" : "Reload")
             }
