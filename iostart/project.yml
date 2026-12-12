@@ -79,6 +79,9 @@ targets:
           - group.net.iothing.iostart
         # the sign-in the ioSuite apps of a device share (shared/DeviceSignIn: SharedSignIn); the app's own group first
         keychain-access-groups: ["$(AppIdentifierPrefix)net.iothing.iostart", "$(AppIdentifierPrefix)net.iothing.suite"]
+        # the Mac (Mac Catalyst): the App Store asks for the sandbox; the app only talks to the network (ignored on iOS)
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
 
   ioStartShare:
     type: app-extension
@@ -116,6 +119,9 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.net.iothing.iostart
+        # the Mac (Mac Catalyst): the App Store asks for the sandbox; it only talks to the network (ignored on iOS)
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
 
   ioStartWidgets:
     type: app-extension
@@ -148,6 +154,9 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.net.iothing.iostart
+        # the Mac (Mac Catalyst): the App Store asks for the sandbox; it only talks to the network (ignored on iOS)
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
 
 schemes:
   ioStart:
