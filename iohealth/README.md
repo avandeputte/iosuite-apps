@@ -75,7 +75,7 @@ and clinical (FHIR) records (a separate entitlement Apple grants per app).
 |---|---|
 | `iOS/` | the iPhone app (SwiftUI): Health reading, type selection, the sync engine and client, background sync |
 | `Shared/` | the upload line format (`SyncProtocol.swift`), the same as the server's |
-| `tools/` | `testflight.sh` (build, sign and upload to TestFlight) and its export options |
+| `tools/` | `testflight.sh` (build, sign and upload to TestFlight) and its export options; `icon.svg`, the app icon as drawn (the PNG in Assets is this at 1024 px) |
 | `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) spec for the Xcode project |
 
 The bundle ID is `net.iothing.ioHealthSync`, in the suite's `net.iothing.` space like `net.iothing.ionotes` and `net.iothing.iopix` (the App Store name ioHealth was taken, so the app is called ioHealthSync).

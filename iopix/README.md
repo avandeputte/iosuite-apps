@@ -148,6 +148,7 @@ only runs on your own Mac.
 | `MacShare`, `MacWidget` | the Mac Share menu entry and widget |
 | `TV` | the Apple TV app |
 | `TopShelf` | the Apple TV home screen row |
+| `tools` | the TestFlight and release scripts; `icon.svg` and `icon-mac.svg`, the app icon as drawn, and `art/`, the in-app mark, the Apple TV icon layers and the top shelf pictures (the PNGs in the asset catalogs are these files; the wordmark is Poppins Bold) |
 
 ## License
 

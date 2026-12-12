@@ -116,4 +116,4 @@ Xcode registers the ids and the group with the team on the first build.
     Shared/            in the app and the extension: the API, the account (keychain), the tree, the folder picker
     iOS/               the app: sign-in, folders, editor, built-in browser, settings
     ShareExtension/    Share › ioStart
-    tools/             testflight.sh and its export options
+    tools/             testflight.sh, its export options, icon.svg (the app icon as drawn; the PNG in Assets is this at 1024 px)

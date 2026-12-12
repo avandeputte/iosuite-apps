@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
+<stop offset="0" stop-color="#0F3A40"/>
+<stop offset="1" stop-color="#2B7C77"/>
+</linearGradient>
+<radialGradient id="sun" cx="0.42" cy="0.38" r="0.7">
+<stop offset="0" stop-color="#FFE9AE"/>
+<stop offset="1" stop-color="#EDB94F"/>
+</radialGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFCF4"/>
+<stop offset="1" stop-color="#EFE7D4"/>
+</linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FBDD8E"/>
+<stop offset="1" stop-color="#E9B44A"/>
+</linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+<feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#000" flood-opacity="0.32"/>
+</filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+<feGaussianBlur stdDeviation="40"/>
+</filter>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<circle cx="716" cy="306" r="180" fill="#fff" opacity="0.10"/>
+<circle cx="716" cy="306" r="120" fill="url(#sun)"/>
+<g filter="url(#sh)">
+<path d="M262 300 h420 a36 36 0 0 1 36 36 v330 l-120 120 h-336 a36 36 0 0 1 -36 -36 v-414 a36 36 0 0 1 36 -36z" fill="url(#paper)"/>
+<path d="M718 666 l-120 120 v-84 a36 36 0 0 1 36 -36z" fill="#DCCFAE"/>
+</g>
+<rect x="294" y="450" width="290" height="42" rx="12" fill="#F6CF72" opacity="0.8"/>
+<rect x="306" y="386" width="330" height="26" rx="13.0" fill="#7F9C99"/>
+<rect x="306" y="458" width="260" height="26" rx="13.0" fill="#7F9C99"/>
+<rect x="306" y="530" width="330" height="26" rx="13.0" fill="#7F9C99"/>
+<rect x="306" y="602" width="200" height="26" rx="13.0" fill="#7F9C99"/>
+</svg>
