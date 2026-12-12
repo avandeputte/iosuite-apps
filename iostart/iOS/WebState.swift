@@ -49,6 +49,7 @@ final class WebState: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
         view.isFindInteractionEnabled = true
         view.navigationDelegate = self
         view.uiDelegate = self
+        #if !targetEnvironment(macCatalyst)  // pull to reload: not on the Mac, where UIKit refuses it (the Reload button stays)
         let pull = UIRefreshControl()
         pull.addAction(UIAction { [weak self, weak pull] _ in
             self?.reload()
@@ -58,6 +59,7 @@ final class WebState: NSObject, ObservableObject, WKNavigationDelegate, WKUIDele
             }
         }, for: .valueChanged)
         view.scrollView.refreshControl = pull
+        #endif
         watching = [
             view.observe(\.title) { [weak self] v, _ in Task { @MainActor in self?.title = v.title ?? "" } },
             view.observe(\.url) { [weak self] v, _ in Task { @MainActor in self?.url = v.url } },

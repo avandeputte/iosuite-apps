@@ -1,6 +1,6 @@
-# ioStart for iPhone and iPad
+# ioStart for iPhone, iPad and Mac
 
-**ioStart**, the iPhone and iPad app for the
+**ioStart**, the iPhone, iPad and Mac app for the
 [ioStart start page](https://github.com/avandeputte/iosuite/tree/main/iostart): your day, your news feeds and the
 bookmarks, a tab each. The app opens on Today, which has a large button for the news (with how many articles are
 unread) and one for the bookmarks on top.
@@ -93,7 +93,11 @@ Needs a Mac with Xcode 16 or later and [XcodeGen](https://github.com/yonaskolb/X
 
     brew install xcodegen
     xcodegen                      # makes ioStart.xcodeproj from project.yml
-    open ioStart.xcodeproj    # pick your iPhone, Run
+    open ioStart.xcodeproj    # pick your iPhone, or My Mac (Mac Catalyst), Run
+
+On the Mac it is the same app built with Mac Catalyst (as ioPix), with the same ids, so one App Store record holds the
+iPhone, iPad and Mac versions; the share extension and the widgets come along. It shares the sign-in of the other
+ioSuite apps on the Mac. Not on the Mac: pull down to reload a page (the Reload button and ⌘R do it).
 
 `project.yml` names the team (`DEVELOPMENT_TEAM`) and the ids: `net.iothing.iostart`, its share extension
 `net.iothing.iostart.share`, its widgets `net.iothing.iostart.widgets`, and the app group `group.net.iothing.iostart` they all are in. Signing is automatic:
