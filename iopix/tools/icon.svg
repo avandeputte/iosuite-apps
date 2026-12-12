@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
+<stop offset="0" stop-color="#141B45"/>
+<stop offset="1" stop-color="#3E4FA3"/>
+</linearGradient>
+<radialGradient id="sun" cx="0.42" cy="0.38" r="0.7">
+<stop offset="0" stop-color="#FFE9AE"/>
+<stop offset="1" stop-color="#EDB94F"/>
+</radialGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFCF4"/>
+<stop offset="1" stop-color="#EFE7D4"/>
+</linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FBDD8E"/>
+<stop offset="1" stop-color="#E9B44A"/>
+</linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+<feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#000" flood-opacity="0.32"/>
+</filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+<feGaussianBlur stdDeviation="40"/>
+</filter>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<defs>
+<linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#6F80D8"/>
+<stop offset="1" stop-color="#3F4C9C"/>
+</linearGradient>
+<linearGradient id="mid" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color=""/>
+<stop offset="1" stop-color=""/>
+</linearGradient>
+<linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#B9C4F6"/>
+<stop offset="1" stop-color="#7C8AD6"/>
+</linearGradient>
+</defs>
+<circle cx="640" cy="500" r="330" fill="#F6CF72" opacity="0.16" filter="url(#glow)"/>
+<circle cx="640" cy="470" r="195" fill="#fff" opacity="0.10"/>
+<circle cx="640" cy="470" r="130" fill="url(#sun)"/>
+<g filter="url(#sh)">
+<path d="M-20 860 L348 430 L532 635 L645 522 L1044 880 V1044 H-20z" fill="url(#far)"/>
+</g>
+<g filter="url(#sh)">
+<path d="M-20 942 C 184 758, 348 696, 512 778 C 655 850, 819 737, 1044 717 V1044 H-20z" fill="url(#near)"/>
+</g>
+</svg>
