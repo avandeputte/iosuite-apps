@@ -135,9 +135,10 @@ struct TimeChart: View {
         .chartXScale(domain: domain)
         .chartYScale(domain: y)
         .chartYAxis {
-            AxisMarks { v in
+            let ticks = Self.ticks(y, count: min(5, max(3, Int(height / 50)))), labels = Self.labels(ticks, axis)
+            AxisMarks(values: ticks.values.map(m)) { v in
                 AxisGridLine()
-                AxisValueLabel { if let d = v.as(Double.self) { Text(axis(m(d))) } }
+                AxisValueLabel { Text(labels[v.index]) }
             }
         }
         .chartXAxis {
@@ -151,6 +152,28 @@ struct TimeChart: View {
         .frame(height: height)
         // room above the plot for the value of the touched point, which is drawn above it, clear of the title
         .padding(.top, 18)
+    }
+}
+
+extension TimeChart {
+    /// The y axis's ticks: about `count`, a round step apart (1, 2 or 5 × a power of ten, and 25, 250… as for glucose),
+    /// as Swift Charts picks them; not 0.25, whose ticks (81.75 kg) would read rounded.
+    static func ticks(_ r: ClosedRange<Double>, count: Int) -> (values: [Double], step: Double) {
+        let raw = (r.upperBound - r.lowerBound) / Double(count)
+        guard raw > 0, raw.isFinite else { return ([r.lowerBound], 1) }
+        let mag = pow(10, floor(log10(raw))), n = raw / mag
+        let step = (n < 1.5 ? 1 : n < 2.25 ? 2 : n < 3.5 ? (mag >= 10 ? 2.5 : n < 3 ? 2 : 5) : n < 7 ? 5 : 10) * mag
+        let values = stride(from: (r.lowerBound / step).rounded(.up), through: (r.upperBound / step).rounded(.down), by: 1).map { $0 * step }
+        return (values, step)
+    }
+
+    /// The ticks' labels; where two would read the same (181.5 lb and 182 lb are both "182" in Fmt.compact), the
+    /// decimals the step needs, as the web app's charts.js does.
+    static func labels(_ ticks: (values: [Double], step: Double), _ format: (Double) -> String) -> [String] {
+        let labels = ticks.values.map(format)
+        guard Set(labels).count < labels.count else { return labels }
+        let dec = (0...3).first { d in abs((ticks.step * pow(10, Double(d))).rounded() - ticks.step * pow(10, Double(d))) < 1e-6 } ?? 3
+        return ticks.values.map { Fmt.num($0, dec) }
     }
 }
 
