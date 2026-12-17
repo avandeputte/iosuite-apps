@@ -237,7 +237,6 @@ struct PhotoGridScreen: View {
             Button { Task { await store.setFavorite(id, !fav) } } label: {
                 Label(fav ? "Remove from Favorites" : "Add to Favorites", systemImage: fav ? "heart.slash" : "heart")
             }
-            Button { router.open("#/photos?p=\(id)") } label: { Label("Open in ioPix", systemImage: "safari") }
         }
     }
 
