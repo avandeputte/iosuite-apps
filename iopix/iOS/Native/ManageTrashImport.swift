@@ -218,7 +218,7 @@ struct ManageImportScreen: View {
                             ForEach(layouts) { Text($0.example).tag($0.key) }
                         }
                     }
-                    if rights.isAdmin && !lib.mine && !layouts.isEmpty { Toggle("Remember as the default layout", isOn: $remember) }
+                    if rights.isAdmin && !layouts.isEmpty { Toggle("Remember as the default layout", isOn: $remember) }
                     Toggle("Import duplicates too", isOn: $importDuplicates)
                 }
                 let new = plan.filter { $0.duplicate == nil && $0.error == nil }.count
@@ -324,7 +324,7 @@ struct ManageImportScreen: View {
         let include = plan.filter { $0.error == nil && ($0.duplicate == nil || importDuplicates) && !skip.contains($0.name) }.map(\.name)
         do {
             let r = try await ManageAPI.post("api/import/\(token)/run", ["layout": layout, "include": include, "duplicates": importDuplicates ? "import" : "skip",
-                                                                          "remember": rights.isAdmin && !lib.mine && remember])
+                                                                          "remember": rights.isAdmin && remember])
             let added = (r["added"] as? [Any])?.count ?? 0
             let skipped = (r["skipped"] as? [[String: Any]] ?? []).map { "\($0["name"] as? String ?? ""): \($0["reason"] as? String ?? "skipped")" }
             done = (added, skipped)

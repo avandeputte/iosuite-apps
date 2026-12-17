@@ -32,7 +32,7 @@ struct EditDetail: Equatable {
     var title = ""
     var caption = ""
     var taken: Date?
-    /// How much of the date is known (iopix 1.80): nil exact, 1 month and year, 2 year only, 3 unknown.
+    /// How much of the date is known: nil exact, 1 month and year, 2 year only, 3 unknown.
     var precision: Int?
     var lat: Double?, lon: Double?, alt: Double?
     /// Only the town is known: how far off the position may be, in metres (the web app's "approximate").

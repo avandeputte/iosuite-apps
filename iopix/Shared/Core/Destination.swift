@@ -26,9 +26,6 @@ struct Destination: Codable, Equatable {
         set { AppConfig.defaults.set(try? JSONEncoder().encode(newValue), forKey: "destination") }
     }
 
-    /// Needs a server that takes folder patterns (newer than the fixed layouts).
-    var needsPatterns: Bool { kind != .layout }
-
     /// What goes with the import request.
     var runFields: [String: Any] {
         switch kind {

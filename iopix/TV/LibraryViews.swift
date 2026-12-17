@@ -73,7 +73,7 @@ struct CoverCard: View {
         VStack(spacing: 14) {
             Group {
                 if let image {
-                    // a plain thumbnail: cropped by the server around its subject, to the card's shape (iopix 1.91)
+                    // a plain thumbnail: cropped by the server around its subject, to the card's shape
                     RemoteImage(path: image.hasPrefix("thumb/") && !image.contains("?") ? image + (round ? "?fit=square" : "?fit=3x2") : image)
                 } else {
                     // a picture all the same: the focus effect lifts the card's first image, and a card without
@@ -254,30 +254,6 @@ struct YearsView: View {
             ScrollView { PhotoGrid(query: [URLQueryItem(name: "year", value: String(y))]) }
                 .navigationTitle(String(y))
         }
-    }
-}
-
-struct RediscoverView: View {
-    @State private var list = PhotoList()
-    @State private var viewer: ViewerStart?
-
-    var body: some View {
-        ScrollView {
-            HStack(spacing: 30) {
-                Button { viewer = ViewerStart(list: list, index: 0, playing: true) } label: { Label("Slideshow", systemImage: "play.fill") }
-                    .disabled(list.ids.isEmpty)
-                Button { Task { await shuffle() } } label: { Label("Shuffle", systemImage: "shuffle") }
-            }
-            .padding(.top, 20)
-            PhotoTiles(list: list) { viewer = ViewerStart(list: list, index: $0, playing: false) }
-        }
-        .task { if list.ids.isEmpty { await shuffle() } }
-        .fullScreenCover(item: $viewer) { PhotoViewer(start: $0) }
-    }
-
-    private func shuffle() async {
-        guard let j = try? await IopixClient.shared.json("api/random", query: [URLQueryItem(name: "n", value: "60")]) else { return }
-        list = PhotoList(json: j)
     }
 }
 

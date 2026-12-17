@@ -218,13 +218,6 @@ struct ScreenView: View {
     }
 }
 
-private extension View {
-    /// On iPad (iOS 18 and later) the tabs can become a sidebar.
-    @ViewBuilder func adaptableSidebar() -> some View {
-        if #available(iOS 18.0, *) { tabViewStyle(.sidebarAdaptable) } else { self }
-    }
-}
-
 /// The rest of the library's pages, the web app's settings, and sending photos.
 struct MoreView: View {
     @EnvironmentObject private var router: Router

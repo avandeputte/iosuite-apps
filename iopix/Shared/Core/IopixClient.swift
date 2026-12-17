@@ -26,7 +26,6 @@ enum UploadOutcome: Equatable {
 
 enum IopixError: LocalizedError, Equatable {
     case needsSignIn
-    case needsServerUpdate  // the chosen folder needs a newer iopix
     case notAllowed(String)
     case homeOnly  // an admin or maintenance call, which only the home address answers
     case server(String)
@@ -35,7 +34,6 @@ enum IopixError: LocalizedError, Equatable {
         switch self {
         case .needsSignIn: return "Sign in to ioPix."
         case .homeOnly: return HomeServer.unavailable
-        case .needsServerUpdate: return "Your ioPix server can't put photos in a folder of your choice yet. Update ioPix, or pick one of its date layouts in Settings."
         case .notAllowed(let why): return why
         case .server(let why): return why
         }
@@ -95,11 +93,6 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         // saved answers belong to whoever was signed in (favorites, albums): another account starts afresh
         session.configuration.urlCache?.removeAllCachedResponses()
         DispatchQueue.main.async { NotificationCenter.default.post(name: .iopixSignedOut, object: nil) }
-    }
-
-    /// Another process (the app, for an extension) may have signed in or out since: read the Keychain again.
-    func reloadCredential() {
-        credentialLock.lock(); cachedCredential = nil; credentialLock.unlock()
     }
 
     override init() {
@@ -235,6 +228,9 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
 
     func account() async throws -> Account {
         guard credential != nil else { throw IopixError.needsSignIn }  // nothing is asked without the app password
+        // what ioPix adds (whether this account has a library of its own, the offers on the Offers page) is asked
+        // at the same time
+        async let asked = try? json("api/status")
         let (data, resp) = try await session.data(for: request("api/auth/me"))
         let j = try check(data, resp)
         // api/auth/me answers everyone: not signed in with an app password sent means it is no longer good
@@ -244,8 +240,7 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         }
         let user = j["user"] as? [String: Any]
         let family = j["canWrite"] as? Bool ?? false
-        // what ioPix adds: whether this account has a library of its own, and the offers on the Offers page
-        let status = try? await json("api/status")
+        let status = await asked
         let own = status?["ownLibrary"] as? Bool ?? false
         let account = Account(name: user?["name"] as? String,
                               signedIn: j["signedIn"] as? Bool ?? false,
@@ -294,50 +289,21 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         try await LibraryChoice.$forced.withValue(false) { try await json(path, query: query) }
     }
 
-    /// The folder layouts the server offers, and whether it takes folder patterns of your own.
-    func layouts() async throws -> (layouts: [ServerLayout], patterns: Bool) {
+    /// The folder layouts the server offers.
+    func layouts() async throws -> [ServerLayout] {
         let (data, resp) = try await session.data(for: request("api/import/layouts"))
         let j = try check(data, resp)
-        let list = (j["layouts"] as? [[String: Any]] ?? []).compactMap { l -> ServerLayout? in
+        return (j["layouts"] as? [[String: Any]] ?? []).compactMap { l -> ServerLayout? in
             guard let key = l["key"] as? String else { return nil }
             return ServerLayout(key: key, pattern: l["pattern"] as? String ?? "", example: l["example"] as? String ?? key)
         }
-        let patterns = j["patterns"] as? Bool ?? false
-        patternSupport = patterns
-        return (list, patterns)
     }
 
-    /// Whether this server takes folder patterns, learnt once per server address (nil: not asked yet).
-    private(set) var patternSupport: Bool? {
-        get { patternServer == server ? patternKnown : nil }
-        set { patternServer = server; patternKnown = newValue }
-    }
-    private var patternServer: URL?
-    private var patternKnown: Bool?
-
-    /// Sends one file: staged first (iopix looks at it and checks for duplicates), then imported.
     /// When this app last changed something on the server (any request that was not a plain read).
     private var lastWrite = Date.distantPast
 
     /// A change made outside `request` (a background upload that finished later): reads skip the cache for a while.
     func noteWrite() { lastWrite = Date() }
-
-    /// Whether this server takes a whole upload in one request and can say which files it already has
-    /// (iopix 1.78 and later), learnt once per server address.
-    private var modernServer: URL?
-    private var modernKnown: Bool?
-
-    private func modernImport() async -> Bool {
-        if modernServer == server, let known = modernKnown { return known }
-        var r = request("api/import/check", method: "POST")
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = Data(#"{"files":[]}"#.utf8)
-        guard let (_, resp) = try? await session.data(for: r), let code = (resp as? HTTPURLResponse)?.statusCode else { return false }
-        // 404 or 405: an older server. Anything else (200, or a sign-in wanted) means the route is there.
-        let known = code != 404 && code != 405
-        if code != 401 { modernServer = server; modernKnown = known }
-        return known
-    }
 
     /// The file's size and SHA-256, read in pieces (a long video is never held in memory).
     static func fingerprint(_ file: URL) throws -> (size: Int, sha256: String) {
@@ -352,9 +318,9 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         return (size, hasher.finalize().map { String(format: "%02x", $0) }.joined())
     }
 
-    /// Which of these files the library already has (by size and SHA-256). Empty on an older server.
+    /// Which of these files the library already has (by size and SHA-256).
     func alreadyThere(_ files: [(size: Int, sha256: String)]) async -> Set<String> {
-        guard !files.isEmpty, await modernImport() else { return [] }
+        guard !files.isEmpty else { return [] }
         var r = request("api/import/check", method: "POST")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try? JSONSerialization.data(withJSONObject: ["files": files.map { ["size": $0.size, "sha256": $0.sha256] }])
@@ -364,52 +330,8 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
 
     func upload(file: URL, name: String, to destination: Destination = .current, progress: @escaping (Double) -> Void) async throws -> UploadOutcome {
         try await LibraryChoice.$forced.withValue(sendsToOwnLibrary(destination)) {
-            try await uploadNow(file: file, name: name, to: destination, progress: progress)
+            try await uploadInOne(file: file, name: name, to: destination, progress: progress)
         }
-    }
-
-    private func uploadNow(file: URL, name: String, to destination: Destination, progress: @escaping (Double) -> Void) async throws -> UploadOutcome {
-        if destination.needsPatterns {
-            if patternSupport != true { _ = try await layouts() }
-            // an older server would ignore the pattern and use its own layout: better not to send than to misfile
-            guard patternSupport == true else { throw IopixError.needsServerUpdate }
-        }
-        if await modernImport() {
-            return try await uploadInOne(file: file, name: name, to: destination, progress: progress)
-        }
-        let boundary = "iopix-\(UUID().uuidString)"
-        let body = try Multipart.write(file: file, name: name, boundary: boundary)
-        defer { try? FileManager.default.removeItem(at: body) }
-
-        var stage = request("api/import/stage", method: "POST")
-        stage.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        let (data, resp) = try await session.upload(for: stage, fromFile: body, delegate: ProgressDelegate(progress))
-        let plan = try check(data, resp)
-        guard let token = plan["token"] as? String else { throw IopixError.server("The server did not accept the file.") }
-
-        let items = plan["items"] as? [[String: Any]] ?? []
-        if let err = items.first?["error"] as? String {
-            await discard(token)
-            return .skipped(err)
-        }
-        if (plan["new"] as? Int ?? 0) == 0 {
-            await discard(token)
-            return .alreadyThere
-        }
-
-        var run = request("api/import/\(token)/run", method: "POST")
-        run.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var fields: [String: Any] = ["duplicates": "skip"]
-        fields.merge(destination.runFields) { _, new in new }
-        run.httpBody = try JSONSerialization.data(withJSONObject: fields)
-        let (data2, resp2) = try await session.data(for: run)
-        let result = try check(data2, resp2)
-        if let added = result["added"] as? [Any], !added.isEmpty { return .added }
-        if let s = (result["skipped"] as? [[String: Any]])?.first {
-            if s["duplicate_of"] != nil && !(s["duplicate_of"] is NSNull) { return .alreadyThere }
-            return .skipped(s["reason"] as? String ?? "ioPix did not add it.")
-        }
-        return .skipped("ioPix did not add it.")
     }
 
     /// An upload ready to hand to a background session: the request and its body on disk.
@@ -418,20 +340,15 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         case request(URLRequest, body: URL)
     }
 
-    /// For iopix 1.78 and later (nil on an older server): checks whether the library already has the file, else
-    /// writes the one-request upload body into `folder` (a place that outlives this process, for background sending).
-    func prepareUpload(file: URL, name: String, to destination: Destination = .current, folder: URL) async throws -> PreparedUpload? {
+    /// Checks whether the library already has the file, else writes the one-request upload body into `folder`
+    /// (a place that outlives this process, for background sending).
+    func prepareUpload(file: URL, name: String, to destination: Destination = .current, folder: URL) async throws -> PreparedUpload {
         try await LibraryChoice.$forced.withValue(sendsToOwnLibrary(destination)) {
             try await prepareNow(file: file, name: name, to: destination, folder: folder)
         }
     }
 
-    private func prepareNow(file: URL, name: String, to destination: Destination, folder: URL) async throws -> PreparedUpload? {
-        if destination.needsPatterns {
-            if patternSupport != true { _ = try await layouts() }
-            guard patternSupport == true else { throw IopixError.needsServerUpdate }
-        }
-        guard await modernImport() else { return nil }
+    private func prepareNow(file: URL, name: String, to destination: Destination, folder: URL) async throws -> PreparedUpload {
         if let print = try? Self.fingerprint(file), await alreadyThere([print]).contains(print.sha256) { return .alreadyThere }
         var fields = ["duplicates": "skip"]
         for (k, v) in destination.runFields { fields[k] = "\(v)" }
@@ -457,8 +374,8 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         return .skipped("ioPix did not add it.")
     }
 
-    /// iopix 1.78 and later: asks first whether the library already has the file (nothing is sent then), else sends
-    /// it with the import choices in one request.
+    /// Asks first whether the library already has the file (nothing is sent then), else sends it with the import
+    /// choices in one request.
     private func uploadInOne(file: URL, name: String, to destination: Destination, progress: @escaping (Double) -> Void) async throws -> UploadOutcome {
         if let print = try? Self.fingerprint(file), await alreadyThere([print]).contains(print.sha256) {
             progress(1)
@@ -473,10 +390,6 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         r.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         let (data, resp) = try await session.upload(for: r, fromFile: body, delegate: ProgressDelegate(progress))
         return try outcome(data, resp)
-    }
-
-    private func discard(_ token: String) async {
-        _ = try? await session.data(for: request("api/import/\(token)/discard", method: "POST"))
     }
 }
 

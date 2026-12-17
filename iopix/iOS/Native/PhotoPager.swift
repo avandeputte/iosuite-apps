@@ -69,12 +69,6 @@ struct PhotoPager: View {
         return start.list.dateText(original)
     }
 
-    private func takenAt(_ i: Int) -> Double? {
-        guard i < ids.count, let original = start.list.ids.firstIndex(of: ids[i]), original < start.list.times.count,
-              start.list.times[original] > 0 else { return nil }
-        return start.list.times[original]
-    }
-
     /// What an edit in the sheet or the pane changed: reload, or leave a trashed photo out.
     private func handle(_ outcome: EditOutcome) {
         switch outcome {
@@ -286,12 +280,12 @@ struct PhotoPager: View {
         router.open("#/photos?p=\(current)")
     }
 
-    /// The link to this photo in the web app, as the web's Copy link gives it.
-    /// The pages are served at the home address (the address for apps serves none).
+    /// The link to this photo in the web app, as the web's Copy link gives it: one made in the person's own library
+    /// says so, and the page opens there. The pages are served at the home address (the address for apps serves none).
     private var webLink: URL {
         var origin = (AppConfig.homeURL ?? IopixClient.shared.server).absoluteString
         while origin.hasSuffix("/") { origin.removeLast() }
-        return URL(string: origin + "/#/photos?p=\(current)") ?? IopixClient.shared.server
+        return URL(string: origin + "/#/photos?p=\(current)" + (lib.mine ? "&lib=mine" : "")) ?? IopixClient.shared.server
     }
 
     private func emailLink() {
@@ -732,47 +726,6 @@ struct PhotoInfoSheet: View {
                 .navigationTitle("Info")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { CloseLabel("Done") } } }
-        }
-    }
-}
-
-/// What iopix knows about a photo: its caption (never the AI description), date, place, people, tags, folder,
-/// camera and file.
-struct PhotoInfoList: View {
-    let photo: Int
-    @State private var info: PhotoInfo?
-    @State private var failed = false
-
-    var body: some View {
-        Group {
-            List {
-                if let info {
-                    if let t = info.title { Section { Text(t).font(.headline) } }
-                    if info.rating > 0 { row("star.fill", String(repeating: "★", count: min(info.rating, 5))) }
-                    row("calendar", info.when)
-                    row("mappin.and.ellipse", info.place)
-                    row("person.2", info.people.isEmpty ? nil : info.people.joined(separator: ", "))
-                    row("tag", info.tags.isEmpty ? nil : info.tags.joined(separator: ", "))
-                    row("folder", info.folder)
-                    row("camera", info.camera)
-                    row("camera.aperture", info.settings)
-                    row("doc", info.file)
-                } else if failed {
-                    Text("Couldn't load the details of this photo.").foregroundStyle(.secondary)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .task(id: photo) {
-            info = await PhotoInfo.load(photo)
-            failed = info == nil
-        }
-    }
-
-    @ViewBuilder private func row(_ icon: String, _ text: String?) -> some View {
-        if let text {
-            Label { Text(text).textSelection(.enabled) } icon: { Image(systemName: icon).foregroundStyle(.secondary) }
         }
     }
 }

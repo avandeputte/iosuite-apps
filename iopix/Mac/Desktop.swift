@@ -19,9 +19,6 @@ final class DesktopExtras: ObservableObject {
     static let offlineFolder = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("iopix Offline", isDirectory: true)
     private let wallpaperFolder = AppConfig.dataFolder.appendingPathComponent("Wallpaper", isDirectory: true)
-    private var widgetFolder: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppConfig.macGroup)?.appendingPathComponent("Widget", isDirectory: true)
-    }
     private var timer: Task<Void, Never>?
 
     func start() {

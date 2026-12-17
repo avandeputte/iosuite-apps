@@ -168,26 +168,6 @@ struct RootView: View {
             }
     }
 
-    private var uploadButton: some View {
-        Button { showUploads = true } label: {
-            Image(systemName: !queue.pending.isEmpty ? "arrow.up.circle" : !queue.reviewing.isEmpty ? "photo.badge.plus" : "square.and.arrow.up")
-                .font(.title3.weight(.semibold))
-                .frame(width: 48, height: 48)
-                .background(.regularMaterial, in: Circle())
-                .overlay(alignment: .topTrailing) {
-                    if !queue.pending.isEmpty || !queue.reviewing.isEmpty {
-                        Text("\(queue.pending.count + queue.reviewing.count)")
-                            .font(.caption2.bold())
-                            .padding(4)
-                            .background(Color.accentColor, in: Capsule())
-                            .foregroundStyle(.white)
-                    }
-                }
-        }
-        .accessibilityLabel("Send photos to ioPix")
-        .padding(.trailing, 16)
-        .padding(.bottom, 64)
-    }
 }
 
 /// A photo or video picked from the library, as its original file.

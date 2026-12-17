@@ -284,8 +284,6 @@ struct ManageQualityScreen: View {
     }
     /// Photos for a sheet (the location or date editor).
     private struct Picked: Identifiable { let ids: [Int]; var id: String { ids.map(String.init).joined(separator: ",") } }
-    /// The checks whose rows list each photo with its inline fixes (the others show a strip of thumbnails).
-    private static let rowChecks: Set<String> = ["nolocation", "baddate", "wrongfolder"]
     @EnvironmentObject private var store: LibraryStore
     @StateObject private var rights = ManageRights()
     @ObservedObject private var catalog = BulkCatalog.shared

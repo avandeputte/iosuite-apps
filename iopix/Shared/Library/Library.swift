@@ -35,7 +35,7 @@ struct PhotoList: Equatable {
     var geo: Set<Int> = []     // positions with a location
     var faces: Set<Int> = []   // positions with a named face
     var durations: [Int: Int] = [:]  // position of a video -> its length in seconds, when known
-    /// Positions whose date is only partly known (iopix 1.80): 1 month and year, 2 year only, 3 unknown.
+    /// Positions whose date is only partly known: 1 month and year, 2 year only, 3 unknown.
     var precision: [Int: Int] = [:]
 
     /// The date of the photo at `i` as far as it is known ("May 1992", "1992", "Date unknown"), nil when its time is
@@ -229,7 +229,7 @@ final class LibraryStore: ObservableObject {
             }
             needsSignIn = true
             problem = IopixError.needsSignIn.localizedDescription
-            // favorites and albums are the account's own (iopix 1.149): nothing of the last account stays on screen
+            // favorites and albums are the account's own: nothing of the last account stays on screen
             favoriteIDs = []
             favorites = 0
             albums = []
@@ -329,26 +329,6 @@ final class LibraryStore: ObservableObject {
             favorites = before.count
             return false
         }
-    }
-
-    /// Adds photos to one of your albums, or to a new one when `album` is nil (named `name`). Returns the album.
-    func addToAlbum(_ ids: [Int], album: Int?, name: String? = nil) async throws -> Int {
-        let id: Int
-        if let album {
-            _ = try await Self.post("api/ualbums/\(album)", ["ids": ids, "on": true])
-            id = album
-        } else {
-            let r = try await Self.post("api/ualbums", ["name": name ?? "New album", "ids": ids])
-            id = (r["id"] as? NSNumber)?.intValue ?? 0
-        }
-        if let st = try? await IopixClient.shared.json("api/state") {
-            albums = (st["albums"] as? [[String: Any]] ?? []).compactMap { a in
-                guard let id = (a["id"] as? NSNumber)?.intValue else { return nil }
-                return Album(id: id, name: a["name"] as? String ?? "", count: (a["n"] as? NSNumber)?.intValue ?? 0,
-                             cover: (a["cover"] as? NSNumber)?.intValue)
-            }
-        }
-        return id
     }
 
     private static func post(_ path: String, _ body: [String: Any]) async throws -> [String: Any] {

@@ -5,7 +5,6 @@ struct DestinationSection: View {
     @EnvironmentObject private var queue: UploadQueue
     @State private var dest = Destination.current
     @State private var layouts: [ServerLayout] = []
-    @State private var patterns: Bool?
 
     var body: some View {
         Section {
@@ -48,10 +47,6 @@ struct DestinationSection: View {
             LabeledContent("A photo taken today goes to") {
                 Text(dest.example(layouts: layouts).isEmpty ? "—" : dest.example(layouts: layouts)).foregroundStyle(.secondary)
             }
-            if dest.needsPatterns && patterns == false {
-                Text("Your ioPix server needs an update before it can do this. Until then photos wait in the queue.")
-                    .font(.caption).foregroundStyle(.orange)
-            }
         } header: {
             Text("Folder in ioPix")
         } footer: {
@@ -71,8 +66,6 @@ struct DestinationSection: View {
     }
 
     private func loadLayouts() async {
-        guard let r = try? await IopixClient.shared.layouts() else { return }
-        layouts = r.layouts
-        patterns = r.patterns
+        if let l = try? await IopixClient.shared.layouts() { layouts = l }
     }
 }

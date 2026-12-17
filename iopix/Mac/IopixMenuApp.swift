@@ -112,11 +112,7 @@ struct MenuView: View {
 
             dropZone
 
-            if let why = queue.blocked {
-                Text(why).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("Goes to \(Destination.current.example()) in ioPix").font(.caption).foregroundStyle(.secondary)
-            }
+            Text("Goes to \(Destination.current.example()) in ioPix").font(.caption).foregroundStyle(.secondary)
 
             if let item = queue.current {
                 VStack(alignment: .leading, spacing: 4) {

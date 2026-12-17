@@ -48,7 +48,6 @@ final class UploadQueue: ObservableObject {
     @Published private(set) var account: Account?
     @Published private(set) var needsSignIn = false
     @Published private(set) var offline = false
-    @Published private(set) var blocked: String?  // why nothing is sent right now, besides sign-in
 
     private var running = false
     private var retry: Task<Void, Never>?
@@ -215,15 +214,16 @@ final class UploadQueue: ObservableObject {
         defer { endBackgroundTask() }
         #endif
         defer { running = false }
-        blocked = nil
         if !canSend { await refreshAccount() }
         guard canSend else {
             // started offline (a Mac at login before Wi-Fi is up): look again in a minute
             if offline, items.contains(where: { $0.state == .waiting }) { scheduleRetry(after: 60) }
             return
         }
+        #if !os(iOS)
         var sent = 0
         defer { if sent > 0 { NotificationCenter.default.post(name: .iopixUploadsDone, object: nil, userInfo: ["count": sent]) } }
+        #endif
 
         while let idx = items.firstIndex(where: { $0.state == .waiting }) {
             let id = items[idx].id
@@ -233,20 +233,17 @@ final class UploadQueue: ObservableObject {
                 let (file, cleanup) = try await prepare(item)
                 defer { cleanup() }
                 #if os(iOS)
-                // iopix 1.78 and later: hand the photo to iOS, which keeps sending it after the app is put away
-                if let prepared = try await IopixClient.shared.prepareUpload(file: file, name: item.name, folder: BackgroundUploads.outbox) {
-                    switch prepared {
-                    case .alreadyThere:
-                        update(id) { $0.state = .duplicate }
-                        if let done = items.first(where: { $0.id == id }) { removeStoredFile(done) }
-                    case .request(let request, let body):
-                        update(id) { $0.message = "Sending" }
-                        BackgroundUploads.shared(BackgroundUploads.appIdentifier).send(request, body: body, tag: id.uuidString)
-                    }
-                    offline = false
-                    continue
+                // the photo is handed to iOS, which keeps sending it after the app is put away
+                switch try await IopixClient.shared.prepareUpload(file: file, name: item.name, folder: BackgroundUploads.outbox) {
+                case .alreadyThere:
+                    update(id) { $0.state = .duplicate }
+                    if let done = items.first(where: { $0.id == id }) { removeStoredFile(done) }
+                case .request(let request, let body):
+                    update(id) { $0.message = "Sending" }
+                    BackgroundUploads.shared(BackgroundUploads.appIdentifier).send(request, body: body, tag: id.uuidString)
                 }
-                #endif
+                offline = false
+                #else
                 let task = Task { try await IopixClient.shared.upload(file: file, name: item.name) { p in
                     Task { @MainActor in self.update(id, save: false) { $0.progress = p } }
                 } }
@@ -262,10 +259,7 @@ final class UploadQueue: ObservableObject {
                 }
                 if let done = items.first(where: { $0.id == id }), done.state != .failed { removeStoredFile(done) }
                 offline = false
-            } catch IopixError.needsServerUpdate {
-                update(id) { $0.state = .waiting }
-                blocked = IopixError.needsServerUpdate.localizedDescription
-                return
+                #endif
             } catch IopixError.needsSignIn {
                 update(id) { $0.state = .waiting }
                 needsSignIn = true

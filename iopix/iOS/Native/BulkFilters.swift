@@ -181,7 +181,7 @@ struct FilterSheet: View {
         add("dark", "Very dark", "exposure", "dark")
         add("bright", "Very bright", "exposure", "bright")
         add("hastext", "Contains text", "hastext", "1")
-        // photo quality (iopix 1.81): suggestions only, nothing is marked until someone marks it
+        // photo quality: suggestions only, nothing is marked until someone marks it
         add("looks", "Best looking tenth", "looks", "top")
         add("eyes", "Someone's eyes closed", "eyes", "closed")
         add("rejects", "Likely rejects", "rejects", "1")
