@@ -41,6 +41,17 @@ enum Fmt {
     }
     static func time(_ t: Double) -> String { Date(timeIntervalSince1970: t).formatted(.dateTime.hour().minute()) }
 
+    /// A time of day, in minutes from midnight, as the device writes times (22:53 or 10:53 PM).
+    static func clock(_ minutes: Int) -> String {
+        let m = (minutes % 1440 + 1440) % 1440
+        return clockDate(m).formatted(.dateTime.hour().minute())
+    }
+    /// An hour of the day on an axis, as the device writes hours (22 or 10 PM).
+    static func hour(_ h: Int) -> String { clockDate((h % 24 + 24) % 24 * 60).formatted(.dateTime.hour()) }
+    private static func clockDate(_ minutes: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2000, month: 1, day: 1, hour: minutes / 60, minute: minutes % 60)) ?? Date()
+    }
+
     /// today, yesterday, or the date (with the year when it is not this year).
     static func dayAgo(_ t: Double) -> String {
         let d = Date(timeIntervalSince1970: t), cal = Calendar.current
@@ -57,7 +68,7 @@ enum Fmt {
         return "\(Int((d / 86400).rounded())) days ago"
     }
 
-    // MARK: distances, in the units of Settings › Display on the web (automatic: the region's)
+    // MARK: distances, in the units of Settings › Units (automatic: the region's), as static/js/core.js: imperial()
 
     static var imperial = Locale.current.measurementSystem != .metric
 
@@ -158,13 +169,48 @@ enum HealthType {
     static let prettyUnits: [String: String] = ["count/min": "bpm", "count": "", "degC": "°C", "degF": "°F", "dBASPL": "dB",
         "mL/kg·min": "mL/kg/min", "mL/min·kg": "mL/kg/min", "ml/(kg*min)": "mL/kg/min", "mL/(kg·min)": "mL/kg/min",
         "kcal/hr·kg": "kcal/h/kg", "kcal/(kg*hr)": "kcal/h/kg"]
-    static func unit(_ u: String?) -> String {
-        guard let u else { return "" }
+    private static func name(_ u: String) -> String {
         if u.lowercased().hasPrefix("mmol<") { return "mmol/L" }
         return prettyUnits[u] ?? u
     }
-    /// HealthKit's percentages are fractions; they are shown out of 100.
-    static func scale(_ unit: String) -> Double { unit == "%" ? 100 : 1 }
+
+    /// A value in the unit it was recorded in, as it is shown: lengths, weights, temperatures and speeds in the units of
+    /// Settings › Units (the same as the workouts: km or mi, kg or lb, °C or °F), HealthKit's fractions out of 100.
+    struct Shown {
+        var unit: String
+        var k = 1.0
+        var add = 0.0
+        func v(_ x: Double) -> Double { x * k + add }
+        /// A difference (a trend, a gap to a goal): scaled, not shifted.
+        func d(_ x: Double) -> Double { x * k }
+        /// A value typed in the shown unit, in the recorded one (a goal).
+        func back(_ x: Double) -> Double { (x - add) / k }
+        /// A goal of Settings, kept as the web shows it (in the recorded unit, percentages out of 100), as shown here.
+        func goal(_ x: Double) -> Double { unit == "%" ? x : v(x) }
+        func goalBack(_ x: Double) -> Double { unit == "%" ? x : back(x) }
+    }
+
+    static func shown(_ recorded: String?) -> Shown {
+        guard let u = recorded else { return Shown(unit: "") }
+        let imp = Fmt.imperial
+        switch u {
+        case "%": return Shown(unit: "%", k: 100)
+        case "km": return imp ? Shown(unit: "mi", k: 1 / 1.609344) : Shown(unit: "km")
+        case "mi": return imp ? Shown(unit: "mi") : Shown(unit: "km", k: 1.609344)
+        case "m": return imp ? Shown(unit: "ft", k: 3.28084) : Shown(unit: "m")
+        case "ft": return imp ? Shown(unit: "ft") : Shown(unit: "m", k: 0.3048)
+        case "cm": return imp ? Shown(unit: "in", k: 1 / 2.54) : Shown(unit: "cm")
+        case "in": return imp ? Shown(unit: "in") : Shown(unit: "cm", k: 2.54)
+        case "kg": return imp ? Shown(unit: "lb", k: 2.20462262) : Shown(unit: "kg")
+        case "lb": return imp ? Shown(unit: "lb") : Shown(unit: "kg", k: 0.45359237)
+        case "degC": return imp ? Shown(unit: "°F", k: 1.8, add: 32) : Shown(unit: "°C")
+        case "degF": return imp ? Shown(unit: "°F") : Shown(unit: "°C", k: 5.0 / 9, add: -160.0 / 9)
+        case "m/s": return imp ? Shown(unit: "mph", k: 2.236936) : Shown(unit: "km/h", k: 3.6)
+        case "km/hr": return imp ? Shown(unit: "mph", k: 1 / 1.609344) : Shown(unit: "km/h")
+        case "mi/hr": return imp ? Shown(unit: "mph") : Shown(unit: "km/h", k: 1.609344)
+        default: return Shown(unit: name(u))
+        }
+    }
 
     static let common = ["blood_glucose", "step_count", "active_energy_burned", "apple_exercise_time", "distance_walking_running", "flights_climbed",
         "heart_rate", "resting_heart_rate", "heart_rate_variability_sdnn", "walking_heart_rate_average", "vo2_max", "body_mass",

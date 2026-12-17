@@ -44,7 +44,7 @@ private struct RecordsPage: View {
         if data.efforts.isEmpty && days.isEmpty && health.isEmpty && rings.isEmpty && totals.isEmpty {
             Card { EmptyNote("No records yet.") }
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], spacing: 14) {
+            Columns(minimum: 300) {
                 if !data.efforts.isEmpty {
                     Card("Fastest running efforts") {
                         ForEach(data.efforts, id: \.name) { e in
@@ -90,7 +90,9 @@ private struct RecordsPage: View {
         case "m": return r.name == "Most climbing" ? Fmt.elev(r.value) : Fmt.dist(r.value)
         case "s/km": return Activity.pace.contains(r.type ?? "") ? Fmt.pace(r.value) : Fmt.speed(1000 / r.value)
         case "kcal": return Fmt.kcal(r.value)
-        default: return (Fmt.num(r.value * HealthType.scale(unit), HealthType.dec(r.type ?? "")) + " " + HealthType.unit(unit)).trimmingCharacters(in: .whitespaces)
+        default:
+            let sh = HealthType.shown(unit)
+            return (Fmt.num(sh.v(r.value), HealthType.dec(r.type ?? "")) + " " + sh.unit).trimmingCharacters(in: .whitespaces)
         }
     }
 }

@@ -86,7 +86,7 @@ private struct WorkoutsPage: View {
                 WorkoutCalendar(workouts: ws, end: year.flatMap { Calendar.current.date(from: DateComponents(year: $0, month: 12, day: 31)) } ?? Date())
                 Text("Each square is a day, darker for more workout time. Tap one to open that day.").font(.caption).foregroundStyle(.secondary)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+            Columns(minimum: 420) {
                 Card(monthly ? "Time per month" : "Time per week") {
                     VolumeChart(workouts: ws, starts: starts, monthly: monthly)
                 }

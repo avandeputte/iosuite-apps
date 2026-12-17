@@ -62,7 +62,7 @@ private struct WorkoutPage: View {
         }
         overTime(route, speeds)
         if glucose { WorkoutGlucose(start: w.start, end: w.end) }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+        Columns(minimum: 420) {
             splits
             zones
             efforts
@@ -312,13 +312,13 @@ private struct WorkoutPage: View {
                     }
                     .font(.caption2).foregroundStyle(.secondary)
                     ForEach(Array(stats.enumerated()), id: \.offset) { _, st in
-                        let k = HealthType.scale(st.unit ?? "")
+                        let sh = HealthType.shown(st.unit)
                         GridRow {
-                            Text(HealthType.label(st.type ?? "") + " " + HealthType.unit(st.unit)).gridColumnAlignment(.leading)
-                            Text(st.average.map { Fmt.compact($0 * k) } ?? "")
-                            Text(st.minimum.map { Fmt.compact($0 * k) } ?? "")
-                            Text(st.maximum.map { Fmt.compact($0 * k) } ?? "")
-                            Text(st.sum.map { Fmt.compact($0 * k) } ?? "")
+                            Text(HealthType.label(st.type ?? "") + " " + sh.unit).gridColumnAlignment(.leading)
+                            Text(st.average.map { Fmt.compact(sh.v($0)) } ?? "")
+                            Text(st.minimum.map { Fmt.compact(sh.v($0)) } ?? "")
+                            Text(st.maximum.map { Fmt.compact(sh.v($0)) } ?? "")
+                            Text(st.sum.map { Fmt.compact(sh.d($0)) } ?? "")
                         }
                         .font(.caption).monospacedDigit()
                     }

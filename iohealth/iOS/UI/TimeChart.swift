@@ -46,6 +46,7 @@ struct TimeChart: View {
     var value: (Double) -> String = { Fmt.compact($0) }
     var axis: (Double) -> String = { Fmt.compact($0) }
     @Binding var cursor: Date?
+    @State private var labelWidth: CGFloat = 0
 
     private var yDomain: ClosedRange<Double> {
         var ys = points.map(\.v) + other.map(\.v)
@@ -112,11 +113,23 @@ struct TimeChart: View {
             }
             if let cursor, let p = nearest(cursor) {
                 RuleMark(x: .value("Time", p.t)).foregroundStyle(Color.secondary.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        Text(value(p.v)).font(.caption2.weight(.semibold)).monospacedDigit()
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 5))
-                    }
+            }
+        }
+        // what lies partly outside the domain (a week or a bar that began before the range, the line to the point
+        // before it) is cut at the plot's edge, not drawn over the axis and the card
+        .chartPlotStyle { $0.clipped() }
+        .chartOverlay { proxy in
+            // the touched value above the plot, outside the clipping, kept within the chart's width
+            GeometryReader { geo in
+                if let cursor, let p = nearest(cursor), let plot = proxy.plotFrame, let x = proxy.position(forX: p.t) {
+                    let f = geo[plot]
+                    Text(value(p.v)).font(.caption2.weight(.semibold)).monospacedDigit()
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 5))
+                        .fixedSize()
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { labelWidth = $0 }
+                        .position(x: min(max(f.minX + x, labelWidth / 2), geo.size.width - labelWidth / 2), y: f.minY - 10)
+                }
             }
         }
         .chartXScale(domain: domain)

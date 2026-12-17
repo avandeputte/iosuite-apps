@@ -131,9 +131,9 @@ enum Correlate {
             return Daily(values: out, unit: "min")
         }
         let sr = try await api.series(key, from: from, to: to, bucket: "day")
-        let k = HealthType.scale(sr.unit)
-        for p in sr.points { out[Fmt.isoDate(Date(timeIntervalSince1970: p.t))] = p.v * k }
-        return Daily(values: out, unit: sr.unit == "%" ? "%" : HealthType.unit(sr.unit))
+        let sh = HealthType.shown(sr.unit)
+        for p in sr.points { out[Fmt.isoDate(Date(timeIntervalSince1970: p.t))] = sh.v(p.v) }
+        return Daily(values: out, unit: sh.unit)
     }
 
     static func shift(_ day: String, _ n: Int) -> String {
