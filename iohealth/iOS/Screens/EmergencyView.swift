@@ -68,7 +68,7 @@ private struct EmergencyPage: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .task(id: card.printed + String(card.medicines.count) + String(card.allergies.count) + card.conditions + card.notes) {
-            pdf = await EmergencyPrint.pdf(card)
+            pdf = EmergencyPrint.pdf(card)
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
             VStack(spacing: 14) {

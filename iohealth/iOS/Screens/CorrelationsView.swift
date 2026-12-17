@@ -15,7 +15,7 @@ struct CorrelationsView: View {
                                                          "workout_minutes": ("Workout minutes", "min", 0)]
     static func label(_ k: String) -> String { extra[k]?.0 ?? HealthType.label(k) }
     static func dec(_ k: String) -> Int { extra[k]?.2 ?? HealthType.dec(k) }
-    static let days = ["90d": 90, "1y": 365, "2y": 730, "5y": 1826]
+    nonisolated static let days = ["90d": 90, "1y": 365, "2y": 730, "5y": 1826]
 
     private var options: [String] {
         let s = model.settings

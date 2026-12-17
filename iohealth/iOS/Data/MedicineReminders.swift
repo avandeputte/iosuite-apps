@@ -113,7 +113,7 @@ final class MedicineReminders: NSObject, ObservableObject, UNUserNotificationCen
     }
 
     /// The hour and minute of "08:30".
-    static func clock(_ slot: String) -> DateComponents? {
+    nonisolated static func clock(_ slot: String) -> DateComponents? {
         let p = slot.split(separator: ":").compactMap { Int($0) }
         guard p.count == 2 else { return nil }
         return DateComponents(hour: p[0], minute: p[1])
