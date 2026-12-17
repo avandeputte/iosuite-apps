@@ -308,7 +308,7 @@ private struct Scatter: View {
         if let day = picked, let p = pairs.first(where: { $0.id == day }) {
             NavigationLink(value: Route.day(day)) {
                 HStack {
-                    Text((Fmt.day(day).map { Fmt.date($0.timeIntervalSince1970) } ?? day) + " · " + Fmt.num(p.x, xDec) + " and " + Fmt.num(p.y, yDec))
+                    Text(caption(day, p.x, p.y))
                     Spacer(minLength: 8)
                     Text("Open the day")
                     Image(systemName: "chevron.right")
@@ -316,6 +316,14 @@ private struct Scatter: View {
                 .font(.subheadline)
             }
         }
+    }
+
+    /// "12 Dec 2026 · 8,412 and 7.1": the day touched and its two values.
+    private func caption(_ day: String, _ x: Double, _ y: Double) -> String {
+        let when: String = Fmt.day(day).map { Fmt.date($0.timeIntervalSince1970) } ?? day
+        let first: String = Fmt.num(x, xDec)
+        let second: String = Fmt.num(y, yDec)
+        return when + " · " + first + " and " + second
     }
 }
 
