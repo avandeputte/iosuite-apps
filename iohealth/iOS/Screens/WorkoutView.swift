@@ -11,7 +11,7 @@ struct WorkoutView: View {
 
     var body: some View {
         Page {
-            Loaded(uuid, load: { try await $0.workout(uuid) }) { w in
+            Loaded(uuid + " " + Fmt.num(model.settings.maxHr), load: { [maxHr = model.settings.maxHr] in try await $0.workout(uuid, maxHr: maxHr) }) { w in
                 WorkoutPage(w: w, glucose: model.has("blood_glucose") && model.settings.sectionOn("glucose"))
             }
         }

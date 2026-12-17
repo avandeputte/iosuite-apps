@@ -42,6 +42,12 @@ private struct EmergencyPage: View {
 
     static let most = 4
 
+    /// Everything the card shows: the PDF is made again whenever any of it changes (a doctor, a paper, an allergy's reaction...).
+    static func drawn(_ c: EmergencyCard) -> String {
+        [c.person.name ?? "", c.person.born ?? "", c.bloodType ?? "", c.organDonor, c.conditions, c.notes, c.printed,
+         "\(c.allergies)", "\(c.medicines)", "\(c.doctors)", "\(c.contacts)", "\(c.documents)"].joined(separator: "|")
+    }
+
     static func counts(_ card: EmergencyCard) -> String {
         let a = card.allergies.count, m = card.medicines.count
         let allergies = (a == 0 ? "No" : String(a)) + (a == 1 ? " allergy" : " allergies")
@@ -67,7 +73,7 @@ private struct EmergencyPage: View {
             Text("Printed at its real size: cut along the outer edge, fold along the middle line, and keep it with your ID. What does not fit on a side is cut off: shorten the conditions or the note, or take some medicines off the card.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .task(id: card.printed + String(card.medicines.count) + String(card.allergies.count) + card.conditions + card.notes) {
+        .task(id: EmergencyPage.drawn(card)) {
             pdf = EmergencyPrint.pdf(card)
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
@@ -264,13 +270,31 @@ enum EmergencyPrint {
     }
 
     @MainActor static func print(_ url: URL) {
+        // Asked for while the share sheet is still closing, the print sheet would be put on that sheet and never show,
+        // and the shared controller would then ignore every later ask: wait for the closing, and clear a sheet that never showed.
+        if closing() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { print(url) }
+            return
+        }
         let info = UIPrintInfo(dictionary: nil)
         info.jobName = "Emergency card"
         info.outputType = .general
         let controller = UIPrintInteractionController.shared
         controller.printInfo = info
         controller.printingItem = url
+        controller.dismiss(animated: false)
         controller.present(animated: true)
+    }
+
+    /// Whether a sheet on top of the app is on its way out.
+    @MainActor private static func closing() -> Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        var top = windows.first(where: \.isKeyWindow)?.rootViewController
+        while let next = top?.presentedViewController {
+            if next.isBeingDismissed { return true }
+            top = next
+        }
+        return false
     }
 }
 

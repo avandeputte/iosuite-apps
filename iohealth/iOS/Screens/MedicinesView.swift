@@ -476,8 +476,11 @@ private struct MedicineForm: View {
                         }
                         HStack(spacing: 4) {
                             ForEach(0..<7, id: \.self) { d in
-                                Button(MedicineText.weekdays[d]) {
+                                Button {
                                     if days.contains(d) { if days.count > 1 { days.remove(d) } } else { days.insert(d) }
+                                } label: {
+                                    // seven in a row on a phone: "Wed" stays on one line, a little smaller if it must
+                                    Text(MedicineText.weekdays[d]).lineLimit(1).minimumScaleFactor(0.6)
                                 }
                                 .buttonStyle(.bordered)
                                 .tint(days.contains(d) ? Palette.brand : .secondary)

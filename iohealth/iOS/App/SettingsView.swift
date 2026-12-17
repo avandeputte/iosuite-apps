@@ -278,14 +278,15 @@ private struct GoalsAndAlerts: View {
             }
             Section {
                 ForEach(GoalsAndAlerts.alertRows, id: \.0) { row in
-                    LabeledContent {
+                    // the words on as many lines as they need rather than cut off ("Glucose time in range under (last 7…")
+                    HStack(spacing: 8) {
+                        Text(row.1).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                         HStack(spacing: 4) {
                             TextField(Fmt.num(HealthSettings.alertDefaults[row.0]), text: Binding(get: { alerts[row.0] ?? "" }, set: { alerts[row.0] = $0 }))
                                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(maxWidth: 60)
                             Text(row.2).font(.caption).foregroundStyle(.secondary)
                         }
-                    } label: {
-                        Text(row.1).font(.subheadline)
+                        .fixedSize()
                     }
                 }
             } header: {

@@ -402,7 +402,8 @@ struct OverlayChart: View {
     }
 }
 
-/// Buttons one after the other, wrapping to the next line when the row is full.
+/// Buttons one after the other, wrapping to the next line when the row is full; each centred on its row's height,
+/// so words between menus stand on the menus' line.
 struct FlowChips: Layout {
     var spacing: CGFloat = 6
 
@@ -418,19 +419,27 @@ struct FlowChips: Layout {
 
     private func place(_ subviews: Subviews, width: CGFloat) -> (size: CGSize, points: [CGPoint]) {
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
-        var points: [CGPoint] = []
+        var points: [CGPoint] = [], heights: [CGFloat] = [], first = 0
+        func centre(_ end: Int) {
+            for j in first..<end { points[j].y += (row - heights[j]) / 2 }
+        }
         for v in subviews {
             let s = v.sizeThatFits(.unspecified)
-            if x > 0, x + s.width > width {
+            // the half point: placed in the width it reported, a row that just fits must not wrap from rounding
+            if x > 0, x + s.width > width + 0.5 {
+                centre(points.count)
+                first = points.count
                 x = 0
                 y += row + spacing
                 row = 0
             }
             points.append(CGPoint(x: x, y: y))
+            heights.append(s.height)
             x += s.width + spacing
             row = max(row, s.height)
             widest = max(widest, x - spacing)
         }
+        centre(points.count)
         return (CGSize(width: widest, height: y + row), points)
     }
 }

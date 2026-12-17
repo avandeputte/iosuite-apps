@@ -60,7 +60,8 @@ struct Stat: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            // a little smaller rather than cut off ("Change by the e…" in three columns on a phone)
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(color ?? .primary)
                 if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }

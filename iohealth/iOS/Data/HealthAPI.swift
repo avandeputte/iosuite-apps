@@ -173,8 +173,10 @@ struct HealthAPI {
         return try await get("workouts", p)
     }
 
-    func workout(_ uuid: String) async throws -> WorkoutDetail {
-        try await get("workouts/" + (uuid.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? uuid))
+    /// maxHr: the one in Settings, for the heart rate zones (without it the server works one out, as the web does).
+    func workout(_ uuid: String, maxHr: Double? = nil) async throws -> WorkoutDetail {
+        try await get("workouts/" + (uuid.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? uuid),
+                      maxHr.map { ["maxHr": String(Int($0.rounded()))] } ?? [:])
     }
 
     /// The routes of the workouts from..to (of one activity), thinned for a map of all of them.
