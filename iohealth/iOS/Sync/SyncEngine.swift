@@ -111,7 +111,7 @@ final class SyncEngine: ObservableObject {
         if let last = lastBackgroundAttempt, Date().timeIntervalSince(last) < 10 * 60 { return }
         lastBackgroundAttempt = Date()
         // iOS calls the expiration handler on the main thread.
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "ioHealthSync") { [weak self] in
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "ioHealth sync") { [weak self] in
             MainActor.assumeIsolated { self?.endBackgroundTask() }
         }
         await syncNow(trigger: trigger, deadline: Date().addingTimeInterval(22))

@@ -4,7 +4,7 @@ Code that every native app compiles in (each app's `project.yml` lists the folde
 
 ## DeviceSignIn
 
-The one sign-in of ioStart, ioPix, ioNote, ioHealthSync, ioRecipe, ioMoney, ioDocs and ioThings: the same screen, wording and behaviour in each.
+The one sign-in of ioStart, ioPix, ioNote, ioHealth, ioRecipe, ioMoney, ioDocs and ioThings: the same screen, wording and behaviour in each.
 
 - Fields: **Server address** (the server's address for apps, e.g. `https://start-api.example.com`), **Name**,
   **Password**; a **Code** field appears only when the server answers that the account has two-step sign-in.
@@ -30,7 +30,7 @@ The iPhone and iPad apps share the sign-in, so the address, name and password ar
 - An app that was never signed in on this device signs itself in with it without a word:
   `POST <app base>/api/auth/device` with `{name, appPassword, label, scope: ""}` gets it an app password of its own
   (the server takes only a password a device sign-in made, with no limit, of the same person). ioNote and
-  ioHealthSync do it at launch (their sign-in screen is opened from Settings); the others when the sign-in screen
+  ioHealth do it at launch (their sign-in screen is opened from Settings); the others when the sign-in screen
   appears.
 - An app that was signed in before (and signed out, or lost its password) does not: its sign-in screen offers
   **Sign In as <name>** above the fields, which are filled with the address and name.

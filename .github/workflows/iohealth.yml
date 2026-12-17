@@ -35,5 +35,5 @@ jobs:
           xcodegen generate -q
       - name: Build the iPhone app
         run: >
-          xcodebuild -project ioHealthSync.xcodeproj -scheme ioHealthSync -configuration Debug
+          xcodebuild -project ioHealth.xcodeproj -scheme ioHealth -configuration Debug
           -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO -quiet build

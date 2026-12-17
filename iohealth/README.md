@@ -1,12 +1,12 @@
-# ioHealthSync for iPhone and iPad
+# ioHealth for iPhone and iPad
 
-**ioHealth** on the Home Screen (ioHealthSync on the App Store): the app of your own
+**ioHealth** (*ioHealth by ioSuite* on the App Store and in TestFlight): the app of your own
 [ioHealth server](https://github.com/avandeputte/iosuite/tree/main/iohealth). It copies your Apple Health data, all of it or
 just the types you pick, to the server, which keeps it in MariaDB, and it shows what the server made of it: the same
 figures as the fitness web app. Nothing goes through a cloud service: the app talks straight to your server, over HTTPS
 behind your reverse proxy or plain HTTP on your own network.
 
-<a href="https://apps.apple.com/app/iohealthsync/id6832069715"><img src="../images/app-store-badge.svg" alt="Download ioHealthSync on the App Store" height="40"></a>
+<a href="https://apps.apple.com/app/id6832069715"><img src="../images/app-store-badge.svg" alt="Download ioHealth on the App Store" height="40"></a>
 
 **Sync** is on top of every screen: when the data was last sent, and **Sync now**.
 
@@ -78,10 +78,10 @@ works, but the app then has to be re-installed every 7 days).
 brew install xcodegen        # once
 git clone https://github.com/avandeputte/iosuite-apps && cd iosuite-apps/iohealth
 xcodegen generate
-open ioHealthSync.xcodeproj
+open ioHealth.xcodeproj
 ```
 
-In Xcode select the **ioHealthSync** target › *Signing & Capabilities* › pick your Team (HealthKit and background
+In Xcode select the **ioHealth** target › *Signing & Capabilities* › pick your Team (HealthKit and background
 delivery are already enabled through the entitlements in `project.yml`), plug in your iPhone, choose it as the run
 destination, and run.
 
@@ -100,7 +100,7 @@ The account must be a **member** or more in ioHealth to upload; a viewer can loo
 
 ## TestFlight
 
-1. In App Store Connect, create the app once (bundle id `net.iothing.ioHealthSync`).
+1. In App Store Connect, create the app once (bundle id `net.iothing.ioHealthSync`, name "ioHealth by ioSuite").
 2. `tools/testflight.sh` builds, signs and uploads it, with the Apple account signed in to Xcode (or an App Store
    Connect API key: `ASC_KEY_ID=… ASC_ISSUER_ID=… tools/testflight.sh`). The build number is the build's date and time.
 3. In TestFlight, add yourself as an internal tester and install it from Apple's TestFlight app.
@@ -128,7 +128,7 @@ and clinical (FHIR) records (a separate entitlement Apple grants per app).
 | `tools/` | `testflight.sh` (build, sign and upload to TestFlight) and its export options; `icon.svg`, the app icon as drawn (the PNG in Assets is this at 1024 px) |
 | `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) spec for the Xcode project |
 
-The bundle ID is `net.iothing.ioHealthSync`, in the suite's `net.iothing.` space like `net.iothing.ionotes` and `net.iothing.iopix` (the App Store name ioHealth was taken, so the app is called ioHealthSync).
+The bundle ID is `net.iothing.ioHealthSync`, in the suite's `net.iothing.` space like `net.iothing.ionotes` and `net.iothing.iopix` (it keeps the app's first name, ioHealthSync; on the App Store the app is *ioHealth by ioSuite*, as the name ioHealth alone was taken).
 
 ## License
 
