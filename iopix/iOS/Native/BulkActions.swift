@@ -101,7 +101,7 @@ struct BulkActionBar: View {
                 barButton("rectangle.stack.badge.plus", "Add to album") { sheet = .album }
                 if catalog.editing { barButton("tag", "Tag") { sheet = .tags } }
                 barButton("square.and.arrow.up", "Share", busy: preparing) { Task { await share() } }
-                if catalog.canManage { barButton("trash", "Trash", role: .destructive) { confirmTrash = true } }
+                if catalog.editing { barButton("trash", "Trash", role: .destructive) { confirmTrash = true } }
                 more
             }
             .disabled(ids.isEmpty)
@@ -130,7 +130,7 @@ struct BulkActionBar: View {
                 Button(role: .destructive) { Task { await removeFromAlbum() } } label: { Label("Remove from this album", systemImage: "minus.circle") }
             }
             Button { sheet = .download } label: { Label("Download as zip", systemImage: "arrow.down.circle") }
-            if catalog.canManage {
+            if catalog.editing {
                 Button { sheet = .move } label: { Label("Move to a folder", systemImage: "folder") }
                 Button { sheet = .rename } label: { Label("Rename by date", systemImage: "textformat") }
                 if catalog.lossless {
@@ -422,7 +422,7 @@ struct BulkRenameSheet: View {
                 Section {
                     Text("For example: \(Self.examples[pattern] ?? "")").foregroundStyle(.secondary)
                 } footer: {
-                    Text("The files are renamed in their folders, with their sidecars. Extensions stay. A name already taken gets -2, -3. digiKam sees the same files under their new names.")
+                    Text("The files are renamed in their folders, with their sidecars. Extensions stay. A name already taken gets -2, -3.")
                 }
             }
             .navigationTitle(ids.count == 1 ? "Rename 1 file by date" : "Rename \(ids.count.formatted()) files by date")

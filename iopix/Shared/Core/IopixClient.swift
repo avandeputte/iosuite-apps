@@ -394,7 +394,7 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
     /// What the server did with a one-request upload.
     func outcome(_ data: Data, _ resp: URLResponse) throws -> UploadOutcome {
         if (resp as? HTTPURLResponse)?.statusCode == 409 {
-            throw URLError(.resourceUnavailable)  // digiKam has the library open: nothing was kept, try again later
+            throw URLError(.resourceUnavailable)  // the library is busy with another change: nothing was kept, try again later
         }
         let result = try check(data, resp)
         if let added = result["added"] as? [Any], !added.isEmpty { return .added }

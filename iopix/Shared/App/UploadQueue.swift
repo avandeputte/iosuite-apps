@@ -360,7 +360,7 @@ final class UploadQueue: ObservableObject {
             // the server refused this file (or this account): trying again would not change that
             update(id) { $0.attempts += 1; $0.state = .failed; $0.message = e.localizedDescription }
         case .failure(let e):
-            // no connection, the server restarting, or digiKam busy: back in line for a later try
+            // no connection, the server restarting, or the library busy: back in line for a later try
             let tries = (items.first { $0.id == id }?.attempts ?? 0) + 1
             update(id) {
                 $0.attempts = tries

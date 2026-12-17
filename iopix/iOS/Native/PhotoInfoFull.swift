@@ -60,7 +60,6 @@ struct PhotoDetail {
     /// A video's chapters (seconds) and what is said in it.
     var chapters: [Double] = []
     var transcript: String?
-    var pick = 0
     var burst: (id: Int, size: Int, best: Bool, bestID: Int?)?
     var similar = false
 
@@ -167,7 +166,6 @@ struct PhotoDetail {
             p.ocr = String(o.prefix(600)).components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
         }
         p.sharpness = num(d["sharpn"]); p.faceQuality = num(d["faceq"])
-        p.pick = int(d["pick"]) ?? 0
         p.suggestion = (d["dateSuggestion"] as? [String: Any]).flatMap(DateSuggestion.init(json:))
         p.placeSuggestion = (d["placeSuggestion"] as? [String: Any]).flatMap(PlaceSuggestion.init(json:))
         p.rotation = (d["rotationSuggestion"] as? [String: Any]).flatMap(RotationFinding.init(json:))

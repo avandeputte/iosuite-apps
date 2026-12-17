@@ -35,7 +35,7 @@ final class TagTree: ObservableObject {
         loaded = true
     }
 
-    /// digiKam's own face buckets under People: not tags to manage.
+    /// The library's own face buckets under People: not tags to manage.
     static func isFaceBucket(_ t: Node) -> Bool { ["Unknown", "Ignored", "Unconfirmed"].contains(t.name) && t.full.hasPrefix("People/") }
 
     func children(of parent: Int?) -> [Node] {
@@ -62,8 +62,7 @@ final class TagTree: ObservableObject {
     }
 }
 
-/// The tags: browse and open their photos; editors add, rename, move, merge and delete tags (digiKam's database is
-/// changed, so digiKam has to be closed).
+/// The tags: browse and open their photos; editors add, rename, move, merge and delete tags.
 struct ManageTagsScreen: View {
     let parent: Int?
     var tree: TagTree? = nil
@@ -161,12 +160,12 @@ struct ManageTagsScreen: View {
             Button("Merge", role: .destructive) {
                 if let (tag, into) = mergeInto { Task { await op(["op": "merge", "id": tag.id, "into": into.id], "Merged “\(tag.name)” into “\(into.name)”.") } }
             }
-        } message: { Text("Its \(ManageAPI.plural(mergeInto?.0.nAll ?? 0, "photo")) and face boxes move to “\(mergeInto?.1.name ?? "")”, then “\(mergeInto?.0.name ?? "")” is removed. A backup of digiKam's database is taken first.") }
+        } message: { Text("Its \(ManageAPI.plural(mergeInto?.0.nAll ?? 0, "photo")) and face boxes move to “\(mergeInto?.1.name ?? "")”, then “\(mergeInto?.0.name ?? "")” is removed.") }
         .confirmationDialog("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Delete tag", role: .destructive) {
                 if let tag = deleting { Task { await op(["op": "delete", "id": tag.id], "Tag deleted.") } }
             }
-        } message: { Text("The tag comes off \(ManageAPI.plural(deleting?.nAll ?? 0, "photo")), tags inside it too. The photos stay. A backup of digiKam's database is taken first.") }
+        } message: { Text("The tag comes off \(ManageAPI.plural(deleting?.nAll ?? 0, "photo")), tags inside it too. The photos stay.") }
         .notice($notice)
     }
 

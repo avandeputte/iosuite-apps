@@ -356,116 +356,37 @@ struct AdminDisplayScreen: View {
 
 // MARK: - Library
 
-/// Settings › Library: the digiKam database, album roots, the ioPix database, sync with digiKam and the file scanner.
+/// Settings › Library: where the library's folders are, the ioPix database and the file scanner.
 struct AdminLibraryScreen: View {
     @ObservedObject var model: AdminModel
     @StateObject private var notice = AdminNotice()
-    @State private var confirm: AdminConfirm?
-    @State private var db = DBForm()
-    @State private var dbResult: String?
     @State private var roots: [[String: Any]] = []
     @State private var rootEdits: [String: String] = [:]
     @State private var viewer: [String: Any] = [:]
     @State private var vResult: String?
-    @State private var mergePlan: String?
-
-    struct DBForm {
-        var type = "sqlite", sqliteDir = "", host = "", port = "", database = "", user = "", password = "", backup = "auto"
-        var payload: [String: Any] {
-            ["type": type, "sqlite_dir": sqliteDir, "host": host, "port": port, "database": database, "user": user, "password": password, "backup": backup]
-        }
-        init() {}
-        init(_ d: [String: Any]) {
-            type = ["mysql", "none"].contains(d.str("type") ?? "") ? d.str("type")! : "sqlite"
-            sqliteDir = d.str("sqlite_dir") ?? ""; host = d.str("host") ?? ""; port = d.str("port") ?? ""
-            database = d.str("database") ?? ""; user = d.str("user") ?? ""; backup = d.str("backup") == "skip" ? "skip" : "auto"
-        }
-    }
-
-    private var d: [String: Any] { model.m.dict("database") }
-    private var dk: [String: Any] { model.m.dict("digikam") }
 
     var body: some View {
         Form {
             Section { Text(intro).font(.footnote).foregroundStyle(.secondary) }
-            digikamDatabase
             albumRoots
             viewerDatabase
-            if !dk.bool("none") { digikamSync }  // no digiKam at all: nothing to sync with
             fileScanner
         }
         .navigationTitle("Library")
         .task {
-            db = DBForm(d)
             await loadRoots()
             await loadViewer()
-            if dk.bool("conflict") {
-                if let p = try? await AdminAPI.get("api/library/merge") {
-                    mergePlan = (p.int("total") ?? 0) > 0 ? "To merge: " + p.strings("summary").joined(separator: ", ") + "." : "Nothing to merge."
-                }
-            }
         }
-        .adminConfirm($confirm)
         .adminNotice(notice)
-    }
-
-    private var digikamDatabase: some View {
-        Section {
-            Picker("Type", selection: $db.type) {
-                Text("SQLite (digikam4.db file)").tag("sqlite"); Text("MySQL / MariaDB").tag("mysql")
-                Text("None: I don’t use digiKam").tag("none")
-            }
-            if db.type == "sqlite" {
-                TextField("Folder with digikam4.db", text: $db.sqliteDir).autocorrectionDisabled().textInputAutocapitalization(.never)
-            } else if db.type == "mysql" {
-                TextField("Host", text: $db.host).autocorrectionDisabled().textInputAutocapitalization(.never)
-                TextField("Port", text: $db.port).keyboardType(.numberPad)
-                TextField("Database", text: $db.database).autocorrectionDisabled().textInputAutocapitalization(.never)
-                TextField("User", text: $db.user).autocorrectionDisabled().textInputAutocapitalization(.never)
-                SecureField(d.bool("password_set") ? "Password (stored; leave empty to keep)" : "Password", text: $db.password)
-            }
-            // without digiKam there is no database to back up or to test
-            if db.type != "none" {
-            Picker("Backups", selection: $db.backup) {
-                Text("Before deleting photos or a tag, or a merge").tag("auto")
-                Text("Never (backed up elsewhere)").tag("skip")
-            }
-            Button("Test connection") {
-                dbResult = "Testing…"
-                Task {
-                    do {
-                        let r = try await AdminAPI.post("api/db/test", db.payload)
-                        dbResult = "OK: \(AdminFormat.n(r.int("images"))) photos, \(AdminFormat.n(r.int("tags"))) tags, DBVersion \(r.str("dbVersion") ?? "?"), album root \(r.strings("roots").joined(separator: ", "))"
-                    } catch { dbResult = error.localizedDescription }
-                }
-            }
-            if let dbResult { Text(dbResult).font(.footnote).foregroundStyle(.secondary) }
-            }
-            Button("Save and switch") {
-                confirm = db.type == "none"
-                    ? AdminConfirm(title: "Stop using digiKam’s database?", message: "\(model.appName) keeps working from its own copy of the library.", button: "Switch") {
-                        await notice.run("Database settings saved; the index is rebuilding.") { try await AdminAPI.post("api/settings", ["database": db.payload]); try? await Task.sleep(nanoseconds: 2_500_000_000); await model.load() }
-                    }
-                    : AdminConfirm(title: "Switch \(model.appName) to this digiKam database now?", message: "The index is rebuilt from it within seconds. \(model.appName)'s own data stays.", button: "Switch") {
-                        await notice.run("Database settings saved; the index is rebuilding.") { try await AdminAPI.post("api/settings", ["database": db.payload]); try? await Task.sleep(nanoseconds: 2_500_000_000); await model.load() }
-                    }
-            }
-        } header: { Text("digiKam database") } footer: {
-            if d.str("type") == "none" {
-                Text("None: \(model.appName) keeps the library itself, in its own database, and the file scanner finds the photos in the photo folder. Tags, people and faces, captions, places and dates are saved there and in XMP sidecars beside the photos, which digiKam can read if you ever start using it. If you start using digiKam later, let it read the folder first (it picks up the sidecars), then choose its database here: \(model.appName) asks before it replaces its own library with digiKam’s.")
-            } else {
-                Text("Currently \(d.str("type") == "mysql" ? "MySQL \(d.str("user") ?? "")@\(d.str("host") ?? ""):\(d.str("port") ?? "")/\(d.str("database") ?? "")" : "SQLite in \(d.str("sqlite_dir") ?? "?")"). Changing it rebuilds the index; \(model.appName)'s own data (favorites, albums, users, analysis) stays. Test first.")
-            }
-        }
     }
 
     private var albumRoots: some View {
         Section {
             ForEach(Array(roots.enumerated()), id: \.offset) { _, r in
-                let key = r.str("digikamPath") ?? ""
+                let key = r.str("recordedPath") ?? ""
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(r.str("label") ?? "Album root").font(.body.weight(.medium))
-                    Text("digiKam: \(key)").font(.caption).foregroundStyle(.secondary)
+                    Text(r.str("label") ?? "Library folder").font(.body.weight(.medium))
+                    Text("Recorded as \(key)").font(.caption).foregroundStyle(.secondary)
                     TextField(r.str("localPath") ?? "", text: Binding(get: { rootEdits[key] ?? "" }, set: { rootEdits[key] = $0 }))
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                     Text(r.bool("exists") ? "Found: \(r.str("localPath") ?? "") (\((r.int("sample") ?? 0) >= 2000 ? "2,000+" : AdminFormat.n(r.int("sample"))) files)" : "Not found: \(r.str("localPath") ?? "")")
@@ -473,17 +394,17 @@ struct AdminLibraryScreen: View {
                 }
             }
             Button("Check") { Task { await loadRoots() } }
-            Button("Save album roots") {
+            Button("Save library folders") {
                 Task {
-                    await notice.run("Album roots saved; the index is rebuilding.") {
+                    await notice.run("Library folders saved; the index is rebuilding.") {
                         try await AdminAPI.post("api/settings", ["album_roots": rootEdits.mapValues { $0.trimmingCharacters(in: .whitespaces) }])
                         try? await Task.sleep(nanoseconds: 2_500_000_000)
                         await loadRoots()
                     }
                 }
             }
-        } header: { Text("Album roots") } footer: {
-            Text("Where each album root digiKam knows is mounted on the server. Leave a field empty for the default; enter a path when the folder is mounted elsewhere, e.g. /photos in a container. Changing it rebuilds the index.")
+        } header: { Text("Library folders") } footer: {
+            Text("Where each of the library's folders is on the server. Leave a field empty for the default; enter a path when the folder is mounted elsewhere, e.g. /photos in a container. Changing it rebuilds the index.")
         }
     }
 
@@ -509,7 +430,7 @@ struct AdminLibraryScreen: View {
                 if let vResult { Text(vResult).font(.footnote).foregroundStyle(.secondary) }
             }
         } header: { Text("\(model.appName) database") } footer: {
-            Text("Where \(model.appName) keeps its own data (albums, settings, AI results). It is the suite's database, set when the suite was set up on the server; it is not changed here.")
+            Text("Where \(model.appName) keeps the library and its own data (albums, the edit log, AI results). It is the suite's database, set when the suite was set up on the server; it is not changed here.")
         }
     }
 
@@ -519,13 +440,10 @@ struct AdminLibraryScreen: View {
         return "\(lib) (\(AdminFormat.n(model.m.int("photos"))) photos and videos). \(model.appName)'s own files are in \(p.str("data") ?? "?")."
     }
 
-    /// The file scanner: finds what changes in the album folders outside ioPix.
+    /// The file scanner: finds what changes in the photo folders outside ioPix.
     private var fileScanner: some View {
         let sc = model.m.dict("scanner")
         return Section {
-            Toggle("File scanner", isOn: Binding(get: { sc.bool("enabled") }, set: { on in
-                Task { await notice.run(on ? "File scanner on: a first pass starts now." : "File scanner off.") { try await AdminAPI.post("api/settings", ["file_scanner": on]); await model.load() } }
-            }))
             Picker("How often", selection: Binding(get: { sc.int("interval") ?? 15 }, set: { v in
                 Task { await notice.run("Saved") { try await AdminAPI.post("api/settings", ["scan_interval": v]); await model.load() } }
             })) {
@@ -533,10 +451,10 @@ struct AdminLibraryScreen: View {
                 Text("Every 6 hours").tag(360); Text("Once a day").tag(1440)
             }
             Button("Scan now") {
-                Task { await notice.run("Scanning the album folders…") { try await AdminAPI.post("api/scan"); try? await Task.sleep(nanoseconds: 4_000_000_000); await model.load() } }
+                Task { await notice.run("Scanning the photo folders…") { try await AdminAPI.post("api/scan"); try? await Task.sleep(nanoseconds: 4_000_000_000); await model.load() } }
             }
         } header: { Text("File scanner") } footer: {
-            Text("Finds photos added, changed or removed outside \(model.appName). \(dk.bool("none") ? "Without digiKam, this is how copied photos get in." : "Not needed if everything comes in through Upload or Import.") \(scannerText(sc))")
+            Text("Finds photos added, changed or removed outside \(model.appName): this is how photos copied into the folders get in. \(scannerText(sc))")
         }
     }
 
@@ -551,47 +469,10 @@ struct AdminLibraryScreen: View {
         return "Last pass \(AdminFormat.when(last.dbl("finished"))): \(parts.isEmpty ? "nothing new" : parts.joined(separator: ", ")).\(last.str("error").map { " Error: \($0)" } ?? "")"
     }
 
-    @ViewBuilder private var digikamSync: some View {
-        Section {
-            if dk.bool("conflict") {
-                Text("On, but \(AdminFormat.plural(dk.int("localChanges") ?? 0, "change")) made while it was off \(dk.int("localChanges") == 1 ? "is" : "are") not in digiKam's database yet, so \(model.appName) keeps using its own library.")
-                    .font(.footnote)
-                if let mergePlan { Text(mergePlan).font(.footnote).foregroundStyle(.secondary) }
-                Button("Merge into digiKam") {
-                    confirm = AdminConfirm(title: "Write the changes into digiKam?", message: "Changes made while sync was off go into digiKam's database. digiKam must be closed; its database is backed up first.", button: "Merge") {
-                        await notice.run(nil) {
-                            let r = try await AdminAPI.post("api/library/merge")
-                            let applied = r.dict("applied").map { "\(($0.value as? NSNumber)?.intValue ?? 0) \($0.key.replacingOccurrences(of: "_", with: " "))" }.sorted().joined(separator: ", ")
-                            notice.say("Merged: \(applied.isEmpty ? "nothing to do" : applied)\((r.int("conflicts") ?? 0) > 0 ? "; \(r.int("conflicts")!) rows digiKam had also changed (the viewer's values won)" : "").")
-                            try? await Task.sleep(nanoseconds: 1_500_000_000)
-                            await model.load()
-                        }
-                    }
-                }
-                Button("Replace with digiKam's", role: .destructive) {
-                    confirm = AdminConfirm(title: "Drop the changes made while sync was off?", message: "The library is copied from digiKam again. Edits in sidecars are kept.", button: "Replace", destructive: true) {
-                        await notice.run("Copying the library from digiKam…") { try await AdminAPI.post("api/settings", ["library_replace": true]); try? await Task.sleep(nanoseconds: 2_500_000_000); await model.load() }
-                    }
-                }
-                Button("Turn sync off") { Task { await notice.run("Sync off.") { try await AdminAPI.post("api/settings", ["digikam_sync": false]); await model.load() } } }
-            } else {
-                Toggle("Sync with digiKam", isOn: Binding(get: { dk.bool("sync") }, set: { on in
-                    Task { await notice.run(on ? "Sync on." : "Sync off.") { try await AdminAPI.post("api/settings", ["digikam_sync": on]); await model.load() } }
-                }))
-                if dk.bool("sync") && !dk.bool("reachable") {
-                    Text("digiKam's database is unreachable right now\(dk.str("error").map { ": \($0)" } ?? "").").font(.footnote).foregroundStyle(.orange)
-                }
-            }
-        } header: { Text("Sync with digiKam") } footer: {
-            let mirror = dk.dict("mirror")
-            Text("On: \(model.appName) re-reads digiKam's database whenever digiKam saves, and writes edits into it whenever digiKam is closed. Off: \(model.appName) never opens digiKam's database; the library lives in its own tables (\(mirror.isEmpty ? "not taken yet" : "\(AdminFormat.n(mirror.int("photos"))) photos as of \(AdminFormat.when(mirror.dbl("taken")))")) and everything works there. Turning sync on again lets you choose what happens to changes made meanwhile.")
-        }
-    }
-
     private func loadRoots() async {
         guard let r = try? await AdminAPI.get("api/roots") else { return }
         roots = r.list("roots")
-        rootEdits = Dictionary(roots.map { ($0.str("digikamPath") ?? "", $0.bool("overridden") ? ($0.str("localPath") ?? "") : "") }, uniquingKeysWith: { a, _ in a })
+        rootEdits = Dictionary(roots.map { ($0.str("recordedPath") ?? "", $0.bool("overridden") ? ($0.str("localPath") ?? "") : "") }, uniquingKeysWith: { a, _ in a })
     }
 
     private func loadViewer() async {
@@ -630,16 +511,8 @@ struct AdminEditingScreen: View {
                     Task { await notice.run(nil) { try await AdminAPI.post("api/settings", ["write_files": on]); await model.load() } }
                 }))
             } header: { Text("Write metadata into image files") } footer: {
-                Text("Off: edits go to XMP sidecars only. On: also into JPEG, PNG, TIFF and WebP files, like digiKam's “sidecar and file” mode.")
+                Text("Off: edits are saved in the library and in XMP sidecars beside the photos. On: also inside JPEG, PNG, TIFF and WebP files.")
             }
-            Section {
-                Picker("New sidecars", selection: Binding(get: { model.m.bool("sidecarCompat") }, set: { on in
-                    Task { await notice.run(nil) { try await AdminAPI.post("api/settings", ["sidecar_compat": on]); await model.load() } }
-                })) {
-                    Text("photo.jpg.xmp (digiKam's default)").tag(false)
-                    Text("photo.xmp (compatible file name)").tag(true)
-                }
-            } header: { Text("Sidecar file names") } footer: { Text("Existing sidecars are read either way; pick what your digiKam is set to.") }
             Section {
                 ForEach(templates) { t in
                     Button { editing = t } label: {
@@ -660,7 +533,7 @@ struct AdminEditingScreen: View {
                 }
                 Button { editing = Template(name: "", fields: [:]) } label: { Label("New template", systemImage: "plus") }
             } header: { Text("Metadata templates") } footer: {
-                Text("Like digiKam's templates: creator, copyright, credit, source, instructions and contact details, applied to any selection in one go from the edit sheet.")
+                Text("Creator, copyright, credit, source, instructions and contact details, applied to any selection in one go from the edit sheet.")
             }
         }
         .navigationTitle("Editing")

@@ -2,9 +2,9 @@ import SwiftUI
 import MapKit
 import UniformTypeIdentifiers
 
-/// Metadata changes for one or many photos, through the server's edit path (sidecars, with the edit log and Undo).
+/// Metadata changes for one or many photos, through the server's edit path (the library and the sidecars, with the edit log and Undo).
 enum BulkEdit {
-    /// Sends `changes` (rating, pick, color, title, caption, taken, shift, gps, template, add_tags, remove_tags) for
+    /// Sends `changes` (rating, title, caption, taken, shift, gps, template, add_tags, remove_tags) for
     /// these photos. Says what happened in a message; false when nothing was saved.
     @MainActor
     @discardableResult
@@ -70,7 +70,7 @@ struct BulkTagPicker: View {
                         }
                     }
                 }
-                if catalog.canManage, !keywordTags.contains(where: { $0.full.lowercased() == f }) {
+                if catalog.editing, !keywordTags.contains(where: { $0.full.lowercased() == f }) {
                     Button { creating = text.trimmingCharacters(in: .whitespaces) } label: {
                         Label("Create the tag “\(text.trimmingCharacters(in: .whitespaces))”", systemImage: "plus")
                     }
@@ -78,16 +78,16 @@ struct BulkTagPicker: View {
             }
         }
         .task { await catalog.load(); await catalog.loadRecentTags() }
-        .confirmationDialog("Create the tag “\(creating ?? "")” in digiKam’s database?", isPresented: Binding(get: { creating != nil }, set: { if !$0 { creating = nil } }),
+        .confirmationDialog("Create the tag “\(creating ?? "")”?", isPresented: Binding(get: { creating != nil }, set: { if !$0 { creating = nil } }),
                             titleVisibility: .visible) {
             Button("Create") { if let c = creating { Task { await create(c) } } }
-        } message: { Text("digiKam must be closed; a backup is made first. Type “Parent/New tag” to put it under an existing tag.") }
+        } message: { Text("Type “Parent/New tag” to put it under an existing tag.") }
     }
 
     private func submit() {
         let f = text.trimmingCharacters(in: .whitespaces).lowercased()
         if let t = keywordTags.first(where: { $0.full.lowercased() == f || $0.name.lowercased() == f }) { choose(t) }
-        else if catalog.canManage, !f.isEmpty { creating = text.trimmingCharacters(in: .whitespaces) }
+        else if catalog.editing, !f.isEmpty { creating = text.trimmingCharacters(in: .whitespaces) }
     }
 
     private func choose(_ t: BulkCatalog.Tag) {
@@ -146,7 +146,7 @@ struct BulkTagSheet: View {
     }
 }
 
-// MARK: - rating, labels, title, caption, date
+// MARK: - rating, title, caption, date
 
 /// Everything the web app's Edit dialog sets for many photos at once. Each change saves straight away.
 struct BulkEditSheet: View {
@@ -178,14 +178,6 @@ struct BulkEditSheet: View {
                         Button("No rating") { save(["rating": 0]) }.buttonStyle(.borderless)
                     }
                     .padding(.vertical, 6)
-                }
-                Section("Labels") {
-                    Menu("Pick label") {
-                        ForEach(Array(["None", "Rejected", "Pending", "Accepted"].enumerated()), id: \.offset) { i, l in Button(l) { save(["pick": i]) } }
-                    }
-                    Menu("Colour label") {
-                        ForEach(0..<BulkCatalog.colorNames.count, id: \.self) { i in Button(BulkCatalog.colorNames[i]) { save(["color": i]) } }
-                    }
                 }
                 Section("Title") {
                     TextField("Title for all", text: $title)
@@ -294,7 +286,7 @@ struct BulkTemplateSheet: View {
                             }
                         }
                     }
-                    Section { } footer: { Text("Applying a template sets every template field; fields left empty in the template are cleared on the photo, as in digiKam.") }
+                    Section { } footer: { Text("Applying a template sets every template field; fields left empty in the template are cleared on the photo.") }
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }
@@ -333,7 +325,7 @@ struct BulkCopySheet: View {
     @State private var source = 0
     @State private var fields: Set<String> = ["tags", "gps", "rights"]
 
-    private static let all = [("rating", "Rating"), ("labels", "Pick and colour labels"), ("title", "Title"), ("caption", "Caption"),
+    private static let all = [("rating", "Rating"), ("title", "Title"), ("caption", "Caption"),
                               ("tags", "Keywords (added)"), ("gps", "Location"), ("taken", "Date and time taken"), ("rights", "Creator and copyright")]
 
     var body: some View {
@@ -374,7 +366,6 @@ struct BulkCopySheet: View {
         func int(_ k: String) -> Int { (s[k] as? NSNumber)?.intValue ?? 0 }
         var ch: [String: Any] = [:]
         if fields.contains("rating") { ch["rating"] = max(0, int("rating")) }
-        if fields.contains("labels") { ch["pick"] = int("pick"); ch["color"] = int("color") }
         if fields.contains("title") { ch["title"] = str("title") }
         if fields.contains("caption") { ch["caption"] = str("caption") }  // what a person wrote; the AI description is not a caption
         if fields.contains("tags") {
@@ -586,7 +577,7 @@ struct BulkLocationSheet: View {
 
 // MARK: - GPS track
 
-/// Give each photo the position a GPX track recorded when it was taken (like digiKam's Geolocation Editor).
+/// Give each photo the position a GPX track recorded when it was taken.
 struct BulkGPXSheet: View {
     let ids: [Int]
     var changed: () -> Void
@@ -732,7 +723,7 @@ struct BulkDownloadSheet: View {
                     }
                     Toggle("Remove the location from the copies", isOn: $noGPS)
                     Toggle("All files in one folder", isOn: $flat)
-                    Toggle("Include digiKam sidecar files", isOn: $sidecars)
+                    Toggle("Include XMP sidecar files", isOn: $sidecars)
                     Picker("Zip files of at most", selection: $partMB) { Text("1 GB").tag(1000); Text("2 GB").tag(2000); Text("4 GB").tag(4000); Text("8 GB").tag(8000) }
                 } footer: {
                     Text("Copies are made for the download; the photos in the library are not changed. Videos keep their size and format.")
