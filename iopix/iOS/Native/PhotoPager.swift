@@ -10,7 +10,7 @@ struct PagerStart: Identifiable {
 
 /// Photos full screen, one at a time: swipe between them, pinch or double-tap to zoom, tap to show or hide the
 /// buttons. Videos play in place. The heart adds to your favorites, (i) shows what iopix knows about the photo, and
-/// the share button hands the original to the iOS share sheet. Editing is in the web app ("Open in iopix").
+/// the share button hands the original to the iOS share sheet. Edit in the menu opens the editor, beside the photo or over it.
 struct PhotoPager: View {
     let start: PagerStart
     @Environment(\.dismiss) private var dismiss
@@ -237,8 +237,6 @@ struct PhotoPager: View {
                 if rights.canWrite {
                     Button(role: .destructive) { confirmTrash = true } label: { Label("Move to Trash", systemImage: "trash") }
                 }
-                Divider()
-                Button { openInWeb() } label: { Label("Open in ioPix", systemImage: "safari") }
             } label: {
                 ViewerIcon(symbol: "ellipsis")
             }
@@ -273,11 +271,6 @@ struct PhotoPager: View {
     private func removeShared() {
         if let s = sharing { try? FileManager.default.removeItem(at: s.deletingLastPathComponent()) }
         sharing = nil
-    }
-
-    private func openInWeb() {
-        dismiss()
-        router.open("#/photos?p=\(current)")
     }
 
     /// The link to this photo in the web app, as the web's Copy link gives it: one made in the person's own library
