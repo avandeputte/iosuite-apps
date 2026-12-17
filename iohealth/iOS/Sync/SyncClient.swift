@@ -188,7 +188,7 @@ enum Gzip {
 /// The one sign-in of the ioSuite apps (shared/DeviceSignIn), for ioHealth: at <address>/health, or at the plain
 /// address of a server of its own (checked with GET /v1/health).
 extension DeviceApp {
-    static let iohealth = DeviceApp(name: "ioHealthSync", folder: "health", keychainService: "ioHealthSync.device", accessGroup: nil,
+    static let iohealth = DeviceApp(name: "ioHealth", folder: "health", keychainService: "ioHealthSync.device", accessGroup: nil,
                                     defaults: .standard, verifyPlain: { base, password in
         var r = URLRequest(url: base.appending(path: "v1/health"))
         r.timeoutInterval = 10

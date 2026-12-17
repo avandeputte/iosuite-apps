@@ -1,5 +1,5 @@
-# XcodeGen spec: `xcodegen generate` in this folder makes ioHealthSync.xcodeproj (brew install xcodegen). See README.
-name: ioHealthSync
+# XcodeGen spec: `xcodegen generate` in this folder makes ioHealth.xcodeproj (brew install xcodegen). See README.
+name: ioHealth
 options:
   bundleIdPrefix: net.iothing
   deploymentTarget:
@@ -8,13 +8,13 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "3.1.0"
+    MARKETING_VERSION: "3.1.1"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     # your Apple team id (Xcode › Settings › Accounts), the same as ionotes and iopix
     DEVELOPMENT_TEAM: 69M2JRAT8P
 targets:
-  ioHealthSync:
+  ioHealth:
     type: application
     platform: iOS
     sources:
@@ -23,7 +23,7 @@ targets:
       - Shared/SyncProtocol.swift
       - path: ../shared/DeviceSignIn
     entitlements:
-      path: iOS/ioHealthSync.entitlements
+      path: iOS/ioHealth.entitlements
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
