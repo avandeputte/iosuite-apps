@@ -60,7 +60,8 @@ struct Stat: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            // a little smaller rather than cut off ("Change by the e…" in three columns on a phone)
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(color ?? .primary)
                 if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
@@ -103,19 +104,22 @@ struct Loaded<T, Content: View>: View {
     @EnvironmentObject private var model: HealthModel
     /// What is asked for: read again when it changes.
     var key: AnyHashable
+    /// Counts up when what is shown was changed from here: read again, what is there staying until it is.
+    var turn = 0
     var load: (HealthAPI) async throws -> T
     @ViewBuilder var content: (T) -> Content
     @State private var value: T?
     @State private var shownKey: AnyHashable?
     @State private var error: String?
 
-    init(_ key: AnyHashable = 0, load: @escaping (HealthAPI) async throws -> T, @ViewBuilder content: @escaping (T) -> Content) {
-        self.key = key; self.load = load; self.content = content
+    init(_ key: AnyHashable = 0, turn: Int = 0, load: @escaping (HealthAPI) async throws -> T, @ViewBuilder content: @escaping (T) -> Content) {
+        self.key = key; self.turn = turn; self.load = load; self.content = content
     }
 
     private struct Ask: Hashable {
         var key: AnyHashable
         var version: Int
+        var turn: Int
     }
 
     var body: some View {
@@ -128,7 +132,7 @@ struct Loaded<T, Content: View>: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 60)
             }
         }
-        .task(id: Ask(key: key, version: model.version)) {
+        .task(id: Ask(key: key, version: model.version, turn: turn)) {
             guard let api = model.api else { return }
             do {
                 let v = try await load(api)

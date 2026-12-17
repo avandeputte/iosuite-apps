@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages of the app, as the web app's menu names them.
 enum Screen: String, CaseIterable, Identifiable {
-    case dashboard, day, metrics, workouts, sync, settings
+    case dashboard, day, metrics, workouts, correlations, map, records, sleep, glucose, medicines, emergency, sync, settings
 
     var id: String { rawValue }
     var title: String {
@@ -11,6 +11,13 @@ enum Screen: String, CaseIterable, Identifiable {
         case .day: return "Day"
         case .metrics: return "Metrics"
         case .workouts: return "Workouts"
+        case .correlations: return "Correlations"
+        case .map: return "Map"
+        case .records: return "Records"
+        case .sleep: return "Sleep"
+        case .glucose: return "Glucose"
+        case .medicines: return "Medicines"
+        case .emergency: return "Emergency card"
         case .sync: return "Sync"
         case .settings: return "Settings"
         }
@@ -21,15 +28,33 @@ enum Screen: String, CaseIterable, Identifiable {
         case .day: return "calendar"
         case .metrics: return "chart.xyaxis.line"
         case .workouts: return "figure.run"
+        case .correlations: return "chart.dots.scatter"
+        case .map: return "map"
+        case .records: return "trophy"
+        case .sleep: return "bed.double"
+        case .glucose: return "drop"
+        case .medicines: return "pills"
+        case .emergency: return "staroflife"
         case .sync: return "arrow.triangle.2.circlepath"
         case .settings: return "gearshape"
         }
     }
     /// The pages of the tab bar on an iPhone; the rest is under More.
     static let tabs: [Screen] = [.dashboard, .day, .metrics, .workouts]
-    static let more: [Screen] = [.sync, .settings]
+    /// The rest, in the groups of the web app's sidebar.
+    static let groups: [(String, [Screen])] = [("Analysis", [.correlations, .map, .records]), ("Health", [.sleep, .glucose, .medicines, .emergency]),
+                                               ("", [.sync, .settings])]
 
-    func shown(_ settings: HealthSettings) -> Bool { self != .workouts || settings.sectionOn("workouts") }
+    /// Settings › Display hides the pages of a section that is not used.
+    func shown(_ settings: HealthSettings) -> Bool {
+        switch self {
+        case .workouts, .map: return settings.sectionOn("workouts")
+        case .records: return settings.sectionOn("records")
+        case .sleep: return settings.sectionOn("sleep")
+        case .glucose: return settings.sectionOn("glucose")
+        default: return true
+        }
+    }
 }
 
 /// Where a tap inside a page leads.
@@ -77,6 +102,7 @@ struct RootView: View {
         guard engine.credential != nil else { return }
         Task {
             await model.reloadIfStale()
+            await MedicineReminders.shared.refresh()
             guard engine.syncsHere, engine.autoSync, engine.authorized, !engine.isRunning else { return }
             if let last = engine.lastSynced, Date().timeIntervalSince(last) < 5 * 60 { return }
             await engine.syncNow(trigger: .launch, deadline: nil)
@@ -206,6 +232,13 @@ struct ScreenView: View {
         case .day: DayView(date: nil)
         case .metrics: MetricsView()
         case .workouts: WorkoutsView()
+        case .correlations: CorrelationsView()
+        case .map: RoutesMapView()
+        case .records: RecordsView()
+        case .sleep: SleepView()
+        case .glucose: GlucoseView()
+        case .medicines: MedicinesView()
+        case .emergency: EmergencyView()
         case .sync: SyncView()
         case .settings: SettingsView()
         }
@@ -223,8 +256,14 @@ struct TabLayout: View {
                     .tabItem { Label(s.title, systemImage: s.icon) }
             }
             Stack {
-                List(Screen.more) { s in
-                    NavigationLink(value: Route.screen(s)) { Label(s.title, systemImage: s.icon) }
+                List {
+                    ForEach(Screen.groups, id: \.0) { group in
+                        Section(group.0) {
+                            ForEach(group.1.filter { $0.shown(model.settings) }) { s in
+                                NavigationLink(value: Route.screen(s)) { Label(s.title, systemImage: s.icon) }
+                            }
+                        }
+                    }
                 }
                 .navigationTitle("More")
             }
@@ -246,9 +285,11 @@ struct SidebarLayout: View {
                         Label(s.title, systemImage: s.icon).tag(s)
                     }
                 }
-                Section {
-                    ForEach(Screen.more) { s in
-                        Label(s.title, systemImage: s.icon).tag(s)
+                ForEach(Screen.groups, id: \.0) { group in
+                    Section(group.0) {
+                        ForEach(group.1.filter { $0.shown(model.settings) }) { s in
+                            Label(s.title, systemImage: s.icon).tag(s)
+                        }
                     }
                 }
             }

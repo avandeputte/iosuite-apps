@@ -68,8 +68,31 @@ struct HealthAPI {
         let key = credential.name + " " + url.absoluteString
         if keep > 0, let hit = await ReplyCache.shared.get(key, within: keep) { return hit }
         var req = URLRequest(url: url)
-        credential.authorize(&req)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        let data = try await run(req)
+        await ReplyCache.shared.put(key, data)
+        return data
+    }
+
+    /// POST, PUT, PATCH or DELETE api/<path>, with a JSON body when there is one: what the person keeps themselves
+    /// (their settings, medicines, allergies and emergency card). What was read before is forgotten.
+    @discardableResult
+    func send(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> Data {
+        var req = URLRequest(url: DeviceSignIn.url(credential.base, "api/" + path + "?tz=" + HealthAPI.q(TimeZone.current.identifier)))
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let data = try await run(req)
+        await ReplyCache.shared.clear()
+        return data
+    }
+
+    private func run(_ request: URLRequest) async throws -> Data {
+        var req = request
+        credential.authorize(&req)
         let host = credential.base.host ?? "the server"
         let data: Data, http: HTTPURLResponse
         do {
@@ -85,9 +108,7 @@ struct HealthAPI {
             throw APIError.unreachable("Couldn't reach \(host): \(error.localizedDescription)")
         }
         switch http.statusCode {
-        case 200..<300:
-            await ReplyCache.shared.put(key, data)
-            return data
+        case 200..<300: return data
         case 401: throw APIError.signedOut
         case 404 where HealthAPI.message(data).isEmpty:
             throw APIError.server(404, "The server does not know this. Is it up to date?")
@@ -95,11 +116,14 @@ struct HealthAPI {
         }
     }
 
-    func get<T: Decodable>(_ path: String, _ params: [String: String] = [:], keep: TimeInterval = 120) async throws -> T {
-        let d = try await data(path, params, keep: keep)
+    static func decode<T: Decodable>(_ d: Data) throws -> T {
         do { return try JSONDecoder().decode(T.self, from: d) } catch {
             throw APIError.unreachable("The server's answer could not be read. Is it up to date?")
         }
+    }
+
+    func get<T: Decodable>(_ path: String, _ params: [String: String] = [:], keep: TimeInterval = 120) async throws -> T {
+        try HealthAPI.decode(try await data(path, params, keep: keep))
     }
 
     func object(_ path: String, keep: TimeInterval = 0) async throws -> [String: Any] {
@@ -149,7 +173,75 @@ struct HealthAPI {
         return try await get("workouts", p)
     }
 
-    func workout(_ uuid: String) async throws -> WorkoutDetail {
-        try await get("workouts/" + (uuid.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? uuid))
+    /// maxHr: the one in Settings, for the heart rate zones (without it the server works one out, as the web does).
+    func workout(_ uuid: String, maxHr: Double? = nil) async throws -> WorkoutDetail {
+        try await get("workouts/" + (uuid.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-"))) ?? uuid),
+                      maxHr.map { ["maxHr": String(Int($0.rounded()))] } ?? [:])
+    }
+
+    /// The routes of the workouts from..to (of one activity), thinned for a map of all of them.
+    func routes(from: String, to: String? = nil, type: String = "") async throws -> [RouteLine] {
+        var p = ["from": from]
+        if let to { p["to"] = to }
+        if !type.isEmpty { p["type"] = type }
+        return try await get("routes", p, keep: 600)
+    }
+
+    func records() async throws -> RecordsReply { try await get("records", keep: 600) }
+
+    func efforts(_ type: String = "running") async throws -> [BestEffort] { try await get("records/efforts", ["type": type], keep: 600) }
+
+    /// Saves settings of the account's own (the names given; the others stay), as the web app's Settings does.
+    func save(settings: [String: Any]) async throws { try await send("PUT", "settings", settings) }
+
+    // MARK: medicines and allergies
+
+    func medicines(date: String) async throws -> MedicinesReply { try await get("medicines", ["date": date], keep: 0) }
+
+    func medicineHistory(days: Int = 30) async throws -> MedicineHistory { try await get("medicines/history", ["days": String(days)], keep: 0) }
+
+    /// id nil: a new one.
+    func save(medicine id: Int?, _ fields: [String: Any]) async throws {
+        if let id { try await send("PATCH", "medicines/\(id)", fields) } else { try await send("POST", "medicines", fields) }
+    }
+
+    func delete(medicine id: Int) async throws { try await send("DELETE", "medicines/\(id)") }
+
+    /// Ticks a dose (slot nil: one taken now, of a medicine taken when needed); taken and skipped both false unticks it.
+    func tick(medicine id: Int, day: String? = nil, slot: String? = nil, taken: Bool = true, skipped: Bool = false) async throws {
+        var b: [String: Any] = ["taken": taken, "skipped": skipped]
+        if let day { b["day"] = day }
+        if let slot { b["slot"] = slot }
+        try await send("POST", "medicines/\(id)/doses", b)
+    }
+
+    /// Every dose due at this time of this day that is not ticked yet, ticked taken (a reminder's Taken button).
+    func taken(day: String, slot: String) async throws { try await send("POST", "medicines/taken", ["day": day, "slot": slot]) }
+
+    func save(allergy id: Int?, _ fields: [String: Any]) async throws {
+        if let id { try await send("PATCH", "allergies/\(id)", fields) } else { try await send("POST", "allergies", fields) }
+    }
+
+    func delete(allergy id: Int) async throws { try await send("DELETE", "allergies/\(id)") }
+
+    // MARK: the emergency card
+
+    func emergency() async throws -> EmergencyCard { try await get("emergency", keep: 0) }
+
+    /// The fields given; the others stay.
+    func save(emergency fields: [String: Any]) async throws { try await send("PUT", "emergency", fields) }
+
+    /// Which card in ioContact is the person's own (nil: none).
+    func setMe(contact id: Int?) async throws { try await send("PUT", "emergency/me", ["contactId": id.map { $0 as Any } ?? NSNull()]) }
+
+    func contacts(matching q: String) async throws -> [EmergencyCard.Who] {
+        let found: Found<EmergencyCard.Who> = try await get("emergency/contacts", ["q": q], keep: 0)
+        return found.items
+    }
+
+    /// The person's papers in ioDocs, health insurance first.
+    func papers() async throws -> [EmergencyCard.Paper] {
+        let found: Found<EmergencyCard.Paper> = try await get("emergency/documents", keep: 60)
+        return found.items
     }
 }

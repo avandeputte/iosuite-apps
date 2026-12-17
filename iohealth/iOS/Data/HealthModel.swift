@@ -58,6 +58,17 @@ final class HealthModel: ObservableObject {
         if settings.glucoseUnit == nil { Fmt.mmol = recorded == "mmol/L" }
     }
 
+    /// Saves settings of the account's own (the names given), as Settings on the web does, and reads everything again.
+    func save(_ changes: [String: Any]) async {
+        guard let api else { return }
+        do {
+            try await api.save(settings: changes)
+            await reload()
+        } catch {
+            failed(error)
+        }
+    }
+
     func synced(items: Int) async {
         if items > 0 { await reload() } else { lastSync = (try? await api?.lastSync()) ?? lastSync }
     }
@@ -73,6 +84,7 @@ final class HealthModel: ObservableObject {
 
     func forget() async {
         await ReplyCache.shared.clear()
+        await MedicineReminders.shared.clear()
         settings = HealthSettings()
         types = [:]
         lastSync = nil

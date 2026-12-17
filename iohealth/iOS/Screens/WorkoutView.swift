@@ -11,7 +11,7 @@ struct WorkoutView: View {
 
     var body: some View {
         Page {
-            Loaded(uuid, load: { try await $0.workout(uuid) }) { w in
+            Loaded(uuid + " " + Fmt.num(model.settings.maxHr), load: { [maxHr = model.settings.maxHr] in try await $0.workout(uuid, maxHr: maxHr) }) { w in
                 WorkoutPage(w: w, glucose: model.has("blood_glucose") && model.settings.sectionOn("glucose"))
             }
         }
@@ -449,6 +449,15 @@ private struct WorkoutGlucose: View {
         Loaded(load: { try await $0.glucose(from: String(Int(a)), to: String(Int(b)), low: s.glucoseLow, high: s.glucoseHigh) }) { g in
             if g.readings.count >= 6 {
                 Card("Blood glucose around this workout") {
+                    let minutes = ((end - start) / 60).rounded()
+                    if let r = GlucoseMath.response(g.readings.map(\.t), g.readings.map(\.mgdl), at: start, after: minutes + 120) {
+                        StatGrid {
+                            Stat("Before", Fmt.g(r.base), Fmt.gUnit)
+                            Stat("Change by the end", GlucoseMath.delta(r.change(minutes)), Fmt.gUnit)
+                            Stat("Lowest", Fmt.g(r.within(0, minutes + 60).min()), Fmt.gUnit)
+                            Stat("1 h after the end", GlucoseMath.delta(r.change(minutes + 60)), Fmt.gUnit)
+                        }
+                    }
                     TimeChart(points: [ChartPoint].from(g.readings.map { ($0.t, Fmt.gVal($0.mgdl)) }, gap: 1200),
                               color: Palette.brand, domain: Date(timeIntervalSince1970: a)...Date(timeIntervalSince1970: b),
                               shades: [Shade(id: 0, from: Date(timeIntervalSince1970: start), to: Date(timeIntervalSince1970: end), color: Palette.workout.opacity(0.15))],

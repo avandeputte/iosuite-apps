@@ -73,6 +73,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         BackgroundSync.registerRefreshTask()
         BackgroundSync.scheduleRefresh()
+        // before this returns: a reminder's Taken button starts the app to hear of it
+        MainActor.assumeIsolated { MedicineReminders.shared.start() }
         Task { @MainActor in
             let engine = SyncEngine.shared
             if engine.syncsHere && engine.authorized && engine.autoSync { BackgroundSync.start(store: engine.reader.store) }

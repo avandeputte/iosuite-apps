@@ -70,7 +70,7 @@ struct DayData {
     static func read(_ day: String, api: HealthAPI, model: HealthModel) async throws -> DayData {
         let s = model.settings
         let has = model.types
-        func series(_ type: String, _ bucket: String) async -> Series? {
+        @Sendable func series(_ type: String, _ bucket: String) async -> Series? {
             has[type] == nil ? nil : try? await api.series(type, from: day, to: day, bucket: bucket)
         }
         async let ring = s.sectionOn("activity") ? (try? await api.activity(from: day, to: day))?.first : nil
