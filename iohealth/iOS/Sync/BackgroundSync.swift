@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         BackgroundSync.scheduleRefresh()
         Task { @MainActor in
             let engine = SyncEngine.shared
-            if engine.authorized && engine.autoSync { BackgroundSync.start(store: engine.reader.store) }
+            if engine.syncsHere && engine.authorized && engine.autoSync { BackgroundSync.start(store: engine.reader.store) }
         }
         return true
     }

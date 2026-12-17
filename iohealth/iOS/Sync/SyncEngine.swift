@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 import UIKit
 
 /// The one place a sync runs from, whether the user tapped Sync now, the app was opened, HealthKit woke us in
@@ -19,10 +20,18 @@ final class SyncEngine: ObservableObject {
     @Published var autoSync = UserDefaults.standard.object(forKey: "autoSync") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoSync, forKey: "autoSync") }
     }
+    /// Only an iPhone sends Health data: on an iPad the app shows what the phone sent.
+    static let deviceCanSync = UIDevice.current.userInterfaceIdiom == .phone && HKHealthStore.isHealthDataAvailable()
+    /// The switch of this iPhone: off on all but one of a person's phones, so that one of them sends the data.
+    @Published var syncHere = UserDefaults.standard.object(forKey: "syncHere") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(syncHere, forKey: "syncHere") }
+    }
+    /// Whether this device sends Health data at all.
+    var syncsHere: Bool { SyncEngine.deviceCanSync && syncHere }
+
     /// This iPhone's sign-in (shared/DeviceSignIn): the address, the name and the app password the server made for it.
     /// nil until signed in, and again after signing out or once the server stopped taking the app password.
     @Published private(set) var credential: DeviceCredential? = SyncEngine.migratedCredential()
-    @Published var showSignIn = false
 
     private static func migratedCredential() -> DeviceCredential? {
         let store = DeviceCredentialStore(app: .iohealth)
@@ -39,7 +48,7 @@ final class SyncEngine: ObservableObject {
 
     func signedIn(_ c: DeviceCredential) {
         credential = c
-        showSignIn = false
+        Task { await HealthModel.shared.reload() }
     }
 
     func signOut() async {
@@ -47,6 +56,7 @@ final class SyncEngine: ObservableObject {
         await DeviceSignIn.signOut(c)
         DeviceCredentialStore(app: .iohealth).forgetPassword()
         credential = nil
+        await HealthModel.shared.forget()
     }
 
     /// The server no longer takes the app password (removed in Settings › Account): sign in again, with the
@@ -54,7 +64,6 @@ final class SyncEngine: ObservableObject {
     func lostSignIn() {
         DeviceCredentialStore(app: .iohealth).forgetPassword()
         credential = nil
-        showSignIn = true
     }
 
     @Published private(set) var lastSynced: Date? = UserDefaults.standard.object(forKey: "lastSynced") as? Date
@@ -82,14 +91,19 @@ final class SyncEngine: ObservableObject {
     var hasTarget: Bool { server != nil }
 
     func syncNow(trigger: Trigger, deadline: Date?) async {
-        guard let server else { return }
+        guard syncsHere, let server else { return }
+        if !authorized {
+            guard trigger == .manual else { return }
+            await authorize()
+            guard authorized else { return }
+        }
         await run(server: server, trigger: trigger, deadline: deadline)
     }
 
     /// Called from HealthKit observer wakes and background refresh. Coalesces the burst of observer callbacks
     /// that arrive together, and keeps inside the ~30 s iOS gives a background wake.
     func backgroundSync(trigger: Trigger) async {
-        guard autoSync, authorized, hasTarget, !isRunning else { return }
+        guard syncsHere, autoSync, authorized, hasTarget, !isRunning else { return }
         if let last = lastBackgroundAttempt, Date().timeIntervalSince(last) < 10 * 60 { return }
         lastBackgroundAttempt = Date()
         // iOS calls the expiration handler on the main thread.
@@ -147,6 +161,7 @@ final class SyncEngine: ObservableObject {
             fullResync = false
             remember(trigger: trigger)
             state = ranOutOfTime ? .paused(n) : .done(n)
+            await HealthModel.shared.synced(items: n)
         } catch SyncError.unauthorized {
             lostSignIn()
             state = .failed(SyncError.unauthorized.localizedDescription)

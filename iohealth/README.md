@@ -1,30 +1,61 @@
-# ioHealthSync for iPhone
+# ioHealthSync for iPhone and iPad
 
-Copies your Apple Health data, all of it or just the types you pick, to your own
-[ioHealth server](https://github.com/avandeputte/iosuite/tree/main/iohealth), which keeps it in MariaDB and gives you a fitness web app on
-top of it. Nothing goes through a cloud service: the phone uploads straight to your server, over HTTPS behind your
-reverse proxy or plain HTTP on your own network.
+**ioHealth** on the Home Screen (ioHealthSync on the App Store): the app of your own
+[ioHealth server](https://github.com/avandeputte/iosuite/tree/main/iohealth). It copies your Apple Health data, all of it or
+just the types you pick, to the server, which keeps it in MariaDB, and it shows what the server made of it: the same
+figures as the fitness web app. Nothing goes through a cloud service: the app talks straight to your server, over HTTPS
+behind your reverse proxy or plain HTTP on your own network.
 
 <a href="https://apps.apple.com/app/iohealthsync/id6832069715"><img src="../images/app-store-badge.svg" alt="Download ioHealthSync on the App Store" height="40"></a>
 
-Health data only exists on the iPhone (on macOS, `HKHealthStore.isHealthDataAvailable()` is always `false`), which is
-why the app is iPhone only.
+**Sync** is on top of every screen: when the data was last sent, and **Sync now**.
 
-- **Everything or a choice**: every HealthKit type the app can read, grouped and searchable under **Data types**,
+- **Everything or a choice**: every HealthKit type the app can read, grouped and searchable under **Sync › Data types**,
   marked when the phone has no data for them.
 - **Incremental**: later syncs send only what is new or changed (HealthKit anchors, advanced only for batches the
   server has acknowledged); **Send everything again** for a new or emptied database.
 - **Automatic**: syncs when the app opens, when iOS reports new Health data (background delivery, about hourly while
   the phone is unlocked) and in background-refresh slots.
-- **The suite's accounts**: the one sign-in of the ioSuite apps (`shared/DeviceSignIn`, see `shared/README.md`):
-  the server's address for apps, the name and password (and the two-step code when asked) get this iPhone an app
-  password of its own (`POST /health/api/auth/device`), and only that is kept (in the Keychain) and sent, as
-  `Authorization: Bearer`; it is listed, and can be removed, in Settings › Account. Each person
-  in the household uploads into their own account.
+- **One device sends**: only an iPhone sends Health data, and each iPhone has a switch, **Sync › Sync from this iPhone**.
+  With the app on several phones, leave it on for one and turn it off on the others: a device where it is off sends
+  nothing, by itself or by hand. There, and on an iPad, the bar says which device synced last, and its button reads
+  the figures again.
+
+**The pages** read the server, so every device shows the same, whichever one sent the data:
+
+- **Dashboard**: today's Move, Exercise and Stand rings and the week's, last night's sleep, 14 days of blood glucose
+  (when there is glucose data), a card per metric (today or the latest value, the 7-day average against the 4 weeks
+  before, 60 days as a sparkline, the goal), the recent workouts and 12 weeks of training time by activity, and the
+  **Heads-up** list: glucose time in range and lows, what is outside your usual, no sync for a day, goal streaks,
+  misses and trends.
+- **Day**: one day's totals and rings, a timeline of glucose (with carbohydrates), heart rate, steps and energy with
+  sleep and workouts shaded, the night that ended that morning, the workouts. Touch a chart to read a value; the charts
+  move together.
+- **Metrics**: any metric over any period (today to all time, or your own dates), per sample, hour, day, week, month or
+  year; several at once, stacked or overlaid; the min/max band; the previous period or a year earlier as a dashed line;
+  goal lines; a summary of what is in view. Pinch, or the buttons, zoom and move; the detail is read again to fit.
+- **Workouts**: by activity and period: totals, a calendar (tap a day), time per week or month, training load
+  (fitness, fatigue, form), the list.
+- **A workout**: the route on a map coloured by pace, heart rate or elevation; heart rate, pace or speed, elevation and
+  power over time (the cursor moves a marker along the route); splits per km or mile; heart rate zones; best efforts;
+  laps, segments and every statistic; the glucose curve around it.
+
+On an iPhone the pages are a bottom bar with the rest under More; on an iPad a sidebar beside the page.
+
+Units, the pages and metrics shown, the glucose unit and range, goals and alerts are the account's settings on the web
+(Settings › Display, Health, Goals and alerts): the app follows them. Map, Sleep, Glucose, Correlations, Records,
+Medicines and the Emergency card are still to come to the app; CSV and PDF export and the suite's admin panel stay on
+the web.
+
+**The suite's accounts**: the one sign-in of the ioSuite apps (`shared/DeviceSignIn`, see `shared/README.md`): the
+server's address for apps, the name and password (and the two-step code when asked) get this device an app password
+of its own (`POST /health/api/auth/device`), and only that is kept (in the Keychain) and sent, as
+`Authorization: Bearer`; it is listed, and can be removed, in Settings › Account on the web. Each person in the
+household uploads into, and sees, their own account.
 
 ## Build and run
 
-You need a Mac with Xcode 15 or later, an iPhone on iOS 17 or later, and an Apple developer team (a free Apple ID
+You need a Mac with Xcode 15 or later, an iPhone or iPad on iOS 17 or later, and an Apple developer team (a free Apple ID
 works, but the app then has to be re-installed every 7 days).
 
 ```sh
@@ -40,17 +71,16 @@ destination, and run.
 
 ### First run
 
-1. Open **ioHealthSync**, tap **Allow access to Health data**, and on Apple's permission screen turn everything on. (What
-   you actually sync is chosen separately in step 3, without asking again.)
-2. Under **Server**, tap **Sign In…** and enter the server's address for apps (e.g. `https://start-api.example.com`;
-   the app adds `/health`), your **name and password**, and the code when two-step sign-in is on. **Test
-   connection** asks `GET /v1/health` with the app password. Plain http to an address outside your network is
-   flagged: the password would travel unencrypted.
-3. Optionally open **Data types** and switch off what you don't want.
-4. Tap **Sync now**. A decade of Apple Watch data (a few million samples) takes a few minutes; keep the app open for
-   the first sync.
+1. Open **ioHealth** and sign in: the server's address for apps (e.g. `https://start-api.example.com`; the app adds
+   `/health`), your **name and password**, and the code when two-step sign-in is on. Plain http to an address outside
+   your network is flagged in Settings: the password would travel unencrypted. **Settings › Test connection** asks
+   `GET /v1/health` with the app password.
+2. On the iPhone that is to send the data, tap **Sync now**: the first time it asks for your Health data; on Apple's
+   permission screen turn everything on. (What you actually sync is chosen separately, without asking again.)
+3. Optionally open **Sync › Data types** and switch off what you don't want.
+4. A decade of Apple Watch data (a few million samples) takes a few minutes; keep the app open for the first sync.
 
-The account must be an **editor** (or admin) in ioHealth; a viewer can look but not upload.
+The account must be a **member** or more in ioHealth to upload; a viewer can look.
 
 ## TestFlight
 
@@ -73,7 +103,11 @@ and clinical (FHIR) records (a separate entitlement Apple grants per app).
 
 | path | what |
 |---|---|
-| `iOS/` | the iPhone app (SwiftUI): Health reading, type selection, the sync engine and client, background sync |
+| `iOS/App/` | the app's frame: the Sync bar on top, the tab bar (iPhone) or sidebar (iPad), sign-in, Settings |
+| `iOS/Sync/` | sending Health data: Health reading, type selection, the sync engine and client, background sync, the Sync page |
+| `iOS/Data/` | the server's read API (`HealthAPI`: the calls the server's `iohealth/app.json` lists under `devices`; a call added here has to be added there), its replies, and what is around every page (`HealthModel`) |
+| `iOS/Screens/` | Dashboard, Day, Metrics, Workouts and one workout |
+| `iOS/UI/` | how numbers, units and names are written (as the web app writes them), cards, rings, charts |
 | `Shared/` | the upload line format (`SyncProtocol.swift`), the same as the server's |
 | `tools/` | `testflight.sh` (build, sign and upload to TestFlight) and its export options; `icon.svg`, the app icon as drawn (the PNG in Assets is this at 1024 px) |
 | `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) spec for the Xcode project |
