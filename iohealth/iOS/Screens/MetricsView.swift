@@ -248,9 +248,9 @@ private struct MetricsCharts: View {
     }
 
     private func points(_ s: Series, shift: Double = 0) -> [ChartPoint] {
-        let k = HealthType.scale(s.unit)
+        let sh = HealthType.shown(s.unit)
         return s.points.enumerated().map { i, p in
-            ChartPoint(id: i, t: Date(timeIntervalSince1970: p.t + shift), v: p.v * k, lo: p.min.map { $0 * k }, hi: p.max.map { $0 * k })
+            ChartPoint(id: i, t: Date(timeIntervalSince1970: p.t + shift), v: sh.v(p.v), lo: p.min.map(sh.v), hi: p.max.map(sh.v))
         }.thinned(to: 900)
     }
 
@@ -275,15 +275,15 @@ private struct MetricsCharts: View {
         if overlay {
             Card(got.now.map { HealthType.label($0.type) }.joined(separator: " · ")) {
                 OverlayChart(series: got.now.enumerated().map { i, s in
-                    OverlayChart.Line(id: i, label: HealthType.label(s.type), unit: HealthType.unit(s.unit), dec: HealthType.dec(s.type, unit: s.unit),
+                    OverlayChart.Line(id: i, label: HealthType.label(s.type), unit: HealthType.shown(s.unit).unit, dec: HealthType.dec(s.type, unit: s.unit),
                                       color: Palette.color(i), points: points(s))
                 }, domain: domain, xFormat: xFormat, cursor: $cursor)
                 Text("Each metric is drawn to its own scale, from its lowest to its highest value in view.").font(.caption).foregroundStyle(.secondary)
             }
         } else {
             ForEach(Array(got.now.enumerated()), id: \.offset) { i, s in
-                let unit = HealthType.unit(s.unit), dec = HealthType.dec(s.type, unit: s.unit)
-                let goal = model.settings.goal(s.type)
+                let sh = HealthType.shown(s.unit), unit = sh.unit, dec = HealthType.dec(s.type, unit: s.unit)
+                let goal = model.settings.goal(s.type).map { sh.goal($0.value) }
                 Card {
                     HStack(alignment: .firstTextBaseline) {
                         Text(HealthType.label(s.type)).font(.headline).foregroundStyle(Palette.color(i))
@@ -294,7 +294,7 @@ private struct MetricsCharts: View {
                         EmptyNote("No data in view.")
                     } else {
                         TimeChart(points: points(s), color: Palette.color(i), domain: domain, bars: s.cumulative, barUnit: barUnit(s.bucket),
-                                  rule: goal?.value, range: band && !s.cumulative,
+                                  rule: goal, range: band && !s.cumulative,
                                   other: got.before.flatMap { $0.indices.contains(i) ? points($0[i], shift: ask.shift) : nil } ?? [],
                                   dots: !s.cumulative && s.points.count < 90, height: got.now.count > 2 ? 190 : 240, xFormat: xFormat,
                                   value: { Fmt.num($0, dec) + (unit.isEmpty ? "" : " " + unit) }, cursor: $cursor)
@@ -311,25 +311,25 @@ private struct MetricsCharts: View {
     }
 
     @ViewBuilder private func summary(_ i: Int, _ s: Series) -> some View {
-        let k = HealthType.scale(s.unit), dec = HealthType.dec(s.type, unit: s.unit), unit = HealthType.unit(s.unit)
+        let sh = HealthType.shown(s.unit), dec = HealthType.dec(s.type, unit: s.unit), unit = sh.unit
         let pts = s.points.filter { $0.t >= ask.a && $0.t < ask.b }
-        let vals = pts.map { $0.v * k }
+        let vals = pts.map { sh.v($0.v) }
         let per = s.bucket == "raw" ? "sample" : s.bucket
         HStack(spacing: 6) {
             Circle().fill(Palette.color(i)).frame(width: 9, height: 9)
             Text(HealthType.label(s.type)).font(.subheadline.weight(.semibold))
         }
         if let avg = Stats.mean(vals), let latest = vals.last {
-            let slope = ask.b - ask.a >= 14 * 86400 ? Stats.slopePerDay(pts.map { ($0.t, $0.v * k) }) : nil
+            let slope = ask.b - ask.a >= 14 * 86400 ? Stats.slopePerDay(pts.map { ($0.t, sh.v($0.v)) }) : nil
             StatGrid(minimum: 96) {
                 Stat("Average per \(per)", Fmt.num(avg, dec), unit)
-                Stat("Min", Fmt.num(pts.map { ($0.min ?? $0.v) * k }.min(), dec))
-                Stat("Max", Fmt.num(pts.map { ($0.max ?? $0.v) * k }.max(), dec))
+                Stat("Min", Fmt.num(pts.map { sh.v($0.min ?? $0.v) }.min(), dec))
+                Stat("Max", Fmt.num(pts.map { sh.v($0.max ?? $0.v) }.max(), dec))
                 Stat("Total", s.cumulative && s.bucket != "raw" ? Fmt.num(vals.reduce(0, +), dec) : "—")
                 Stat("Latest", Fmt.num(latest, dec))
                 Stat("Trend", slope.map { ($0 > 0 ? "+" : "") + Fmt.num($0 * 30, dec + 1) } ?? "—", slope == nil ? "" : "/ 30 days")
                 if let before = got.before, before.indices.contains(i) {
-                    let was = Stats.mean(before[i].points.filter { $0.t + ask.shift >= ask.a && $0.t + ask.shift < ask.b }.map { $0.v * k })
+                    let was = Stats.mean(before[i].points.filter { $0.t + ask.shift >= ask.a && $0.t + ask.shift < ask.b }.map { sh.v($0.v) })
                     let change = was.flatMap { $0 != 0 ? (avg - $0) / abs($0) * 100 : nil }
                     Stat(compareLabel, Fmt.num(was, dec), change.map { "\($0 > 0 ? "▲" : "▼") \(Fmt.num(abs($0)))%" } ?? "")
                 }
@@ -375,6 +375,7 @@ struct OverlayChart: View {
         }
         .chartXScale(domain: domain)
         .chartYScale(domain: -0.05...1.05)
+        .chartPlotStyle { $0.clipped() }
         .chartYAxis(.hidden)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 5)) { _ in

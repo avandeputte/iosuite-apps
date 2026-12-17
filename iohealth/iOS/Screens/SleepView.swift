@@ -64,8 +64,7 @@ private struct SleepPage: View {
     }
     static func clockText(_ m: Double?) -> String {
         guard let m, m.isFinite else { return "—" }
-        let x = ((Int((m + 720).rounded()) % 1440) + 1440) % 1440
-        return String(format: "%02d:%02d", x / 60, x % 60)
+        return Fmt.clock(Int((m + 720).rounded()))
     }
     private func average(_ f: (SleepNight) -> Double?) -> Double? {
         Stats.mean(nights.compactMap(f).filter { $0.isFinite })
@@ -96,7 +95,7 @@ private struct SleepPage: View {
             Text("Touch a night for its timeline. When several apps record the same night, the one with the most sleep is used.")
                 .font(.caption).foregroundStyle(.secondary)
         }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+        Columns(minimum: 420) {
             Card("Bedtime and wake time") { clockChart }
             NightCard(date: night, used: stages)
         }

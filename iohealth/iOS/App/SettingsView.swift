@@ -226,10 +226,13 @@ private struct GoalsAndAlerts: View {
             .sorted { HealthType.label($0.type).localizedCaseInsensitiveCompare(HealthType.label($1.type)) == .orderedAscending }
     }
 
+    /// Goals are kept as the web shows them, in the unit each metric was recorded in; here they are in the app's units.
+    private func shown(_ type: String) -> HealthType.Shown { HealthType.shown(model.types[type]?.unit) }
+
     private func unit(_ type: String) -> String {
         guard let t = model.types[type] else { return "" }
         if type == "sleep_analysis" { return "hours a night" }
-        let u = t.unit == "%" ? "%" : HealthType.unit(t.unit)
+        let u = HealthType.shown(t.unit).unit
         return u + (t.cumulative || type.hasPrefix("activity_") ? " a day" : "")
     }
 
@@ -240,7 +243,7 @@ private struct GoalsAndAlerts: View {
         }
         var g: [[String: Any]] = []
         for r in goals {
-            if let v = SettingsView.parse(r.value) { g.append(["type": r.type, "dir": r.atMost ? "max" : "min", "value": v]) }
+            if let v = SettingsView.parse(r.value) { g.append(["type": r.type, "dir": r.atMost ? "max" : "min", "value": shown(r.type).goalBack(v)]) }
         }
         Task { await model.save(["goals": g, "alerts": a]) }
     }
@@ -301,7 +304,7 @@ private struct GoalsAndAlerts: View {
         .onAppear {
             guard !filled else { return }
             let s = model.settings
-            goals = s.goals.map { Row(type: $0.type, atMost: $0.atMost, value: SettingsView.plain($0.value)) }
+            goals = s.goals.map { Row(type: $0.type, atMost: $0.atMost, value: SettingsView.plain((shown($0.type).goal($0.value) * 100).rounded() / 100)) }
             for (k, v) in s.alerts { alerts[k] = SettingsView.plain(v) }
             filled = true
         }

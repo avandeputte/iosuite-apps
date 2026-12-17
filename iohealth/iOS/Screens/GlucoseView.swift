@@ -98,7 +98,7 @@ private struct GlucosePage: View {
                 summary(g, cgm)
                 readings(g, cgm)
                 if ask.days >= 3 {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+                    Columns(minimum: 420) {
                         Card("Daily pattern") {
                             if g.agp.count > 3 { DailyPattern(bins: g.agp, target: g.target) } else { EmptyNote("Not enough readings for a daily pattern.") }
                             Text("Every day of the period folded onto one: the median line, and the bands that hold half and nine tenths of the readings, per 15 minutes" + (cgm ? "." : ". With finger-prick readings only, the bands are rough."))
@@ -226,11 +226,11 @@ private struct Beside: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(HealthType.label(type)).font(.caption.weight(.semibold)).foregroundStyle(color)
             Loaded(Key(type: type, ask: ask), load: { [type] api in try await api.series(type, from: from, to: to, bucket: bucket) }) { sr in
-                let k = HealthType.scale(sr.unit), dec = HealthType.dec(type, unit: sr.unit), unit = HealthType.unit(sr.unit)
+                let sh = HealthType.shown(sr.unit), dec = HealthType.dec(type, unit: sr.unit), unit = sh.unit
                 if sr.points.isEmpty {
                     Text("Nothing in this period.").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    TimeChart(points: [ChartPoint].from(sr.points.map { ($0.t, $0.v * k) }).thinned(to: 600), color: color, domain: domain,
+                    TimeChart(points: [ChartPoint].from(sr.points.map { ($0.t, sh.v($0.v)) }).thinned(to: 600), color: color, domain: domain,
                               bars: sr.cumulative, barUnit: bucket == "day" ? .day : .hour, shades: shades, height: 110, xFormat: format,
                               value: { (Fmt.num($0, dec) + " " + unit).trimmingCharacters(in: .whitespaces) }, cursor: $cursor)
                 }
@@ -259,10 +259,11 @@ private struct DailyPattern: View {
             }
         }
         .chartXScale(domain: 0.0...1440.0)
+        .chartPlotStyle { $0.clipped() }
         .chartXAxis {
             AxisMarks(values: [0.0, 360, 720, 1080, 1440]) { v in
                 AxisGridLine()
-                AxisValueLabel { if let m = v.as(Double.self) { Text(String(format: "%02d:00", Int(m / 60) % 24)) } }
+                AxisValueLabel { if let m = v.as(Double.self) { Text(Fmt.hour(Int(m / 60))) } }
             }
         }
         .chartYAxis {

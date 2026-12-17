@@ -40,7 +40,7 @@ struct DashboardView: View {
                 }
             }
             if model.ready {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+                Columns(minimum: 420) {
                     if s.sectionOn("activity") { RingsCard() }
                     if s.sectionOn("sleep") { LastNightCard() }
                 }
@@ -226,6 +226,7 @@ private struct Kpi {
     /// The change is for the better (green), for the worse (red) or neither.
     var deltaGood: Bool?
     var values: [Double?] = []
+    var goal: Double?
     var goalNote: String?
     var alert: HeadsUp?
 }
@@ -240,7 +241,7 @@ private struct KpiCard: View {
         let goal = model.settings.goal(t)
         NavigationLink(value: Route.metrics([t], range: "90d")) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(HealthType.label(t)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(HealthType.label(t)).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
                 Loaded(t, load: { try await KpiCard.work(info, goal: goal, api: $0) }) { k in
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text(k.value).font(.title2.bold()).monospacedDigit()
@@ -256,7 +257,7 @@ private struct KpiCard: View {
                     }
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                     if !k.values.isEmpty {
-                        Sparkline(values: k.values, bars: info.cumulative, goal: goal?.value)
+                        Sparkline(values: k.values, bars: info.cumulative, goal: k.goal)
                     }
                     if let g = k.goalNote {
                         Text(g).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -276,22 +277,24 @@ private struct KpiCard: View {
     static func work(_ info: TypeInfo, goal: Goal?, api: HealthAPI) async throws -> Kpi {
         let t = info.type
         let sr = try await api.series(t, from: Fmt.daysAgo(59), to: Fmt.today, bucket: "day")
-        let k = HealthType.scale(sr.unit), dec = HealthType.dec(t)
-        let unit = HealthType.unit(info.unit == "%" ? "%" : sr.unit)
+        let sh = HealthType.shown(info.unit == "%" ? "%" : sr.unit), dec = HealthType.dec(t)
+        let unit = sh.unit
+        let goal = goal.map { Goal(type: $0.type, atMost: $0.atMost, value: sh.goal($0.value)) }
         var out = Kpi(unit: unit)
+        out.goal = goal?.value
         guard let last = sr.points.last else {
             // nothing in the last 60 days: the latest reading, however old, with its date
             guard !info.cumulative, info.last > 0 else { return out }
             let day = Fmt.isoDate(Date(timeIntervalSince1970: info.last))
             guard let old = try await api.series(t, from: day, to: day, bucket: "day").points.last else { return out }
-            out.value = Fmt.num(old.v * k, dec)
+            out.value = Fmt.num(sh.v(old.v), dec)
             out.sub = "last on \(Fmt.dayAgo(old.t)) · none in 60 days"
             return out
         }
-        let byDay = Dictionary(sr.points.map { (Fmt.isoDate(Date(timeIntervalSince1970: $0.t)), $0.v * k) }, uniquingKeysWith: { _, b in b })
+        let byDay = Dictionary(sr.points.map { (Fmt.isoDate(Date(timeIntervalSince1970: $0.t)), sh.v($0.v)) }, uniquingKeysWith: { _, b in b })
         let vals: [Double?] = (0..<60).reversed().map { byDay[Fmt.daysAgo($0)] }
         let recent = Stats.mean(vals.suffix(7).compactMap { $0 }), before = Stats.mean(vals.dropLast(7).suffix(28).compactMap { $0 })
-        let headline = info.cumulative ? (byDay[Fmt.today] ?? 0) : last.v * k
+        let headline = info.cumulative ? (byDay[Fmt.today] ?? 0) : sh.v(last.v)
         out.value = Fmt.num(headline, dec)
         out.values = vals
         out.sub = (info.cumulative ? "today" : Fmt.dayAgo(last.t)) + " · 7-day avg " + Fmt.num(recent, dec)
@@ -300,7 +303,7 @@ private struct KpiCard: View {
             out.delta = delta
             out.deltaGood = abs(delta) < 2 ? nil : (delta > 0) != lowerIsBetter.contains(t)
         }
-        if let goal { goalNotes(info, goal, vals: vals, latest: last.v * k, unit: unit, into: &out) }
+        if let goal { goalNotes(info, goal, vals: vals, latest: sh.v(last.v), unit: unit, into: &out) }
         return out
     }
 
@@ -351,7 +354,7 @@ private struct KpiCard: View {
 private struct RecentWorkouts: View {
     var body: some View {
         Loaded(load: { try await $0.workouts(from: Fmt.daysAgo(83), to: Fmt.today) }) { ws in
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+            Columns(minimum: 420) {
                 Card("Recent workouts") {
                     if ws.isEmpty {
                         EmptyNote("No workouts in the last 12 weeks.")

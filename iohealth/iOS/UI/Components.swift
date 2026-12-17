@@ -47,6 +47,46 @@ struct Page<Content: View>: View {
     }
 }
 
+/// Cards side by side in as many columns as fit at `minimum` wide, never more than there are cards, so none stays
+/// empty (the web's grid of repeat(auto-fit, minmax(…, 1fr))); a row is as tall as its tallest card, each at the top.
+struct Columns: Layout {
+    var minimum: CGFloat = 320
+    var spacing: CGFloat = 14
+
+    private func count(_ width: CGFloat, _ n: Int) -> Int {
+        guard width.isFinite else { return max(1, n) }
+        return max(1, min(n, Int((width + spacing) / (minimum + spacing))))
+    }
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> (cols: Int, column: CGFloat, heights: [CGFloat]) {
+        let cols = count(width, subviews.count)
+        let column = width.isFinite ? (width - spacing * CGFloat(cols - 1)) / CGFloat(cols) : minimum
+        var heights: [CGFloat] = []
+        for start in stride(from: 0, to: subviews.count, by: cols) {
+            let row = subviews[start..<min(start + cols, subviews.count)]
+            heights.append(row.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0)
+        }
+        return (cols, column, heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let r = rows(subviews, width: width)
+        let height = r.heights.reduce(0, +) + spacing * CGFloat(max(0, r.heights.count - 1))
+        return CGSize(width: width.isFinite ? width : r.column * CGFloat(r.cols) + spacing * CGFloat(r.cols - 1), height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let r = rows(subviews, width: bounds.width)
+        var y = bounds.minY
+        for (i, v) in subviews.enumerated() {
+            let row = i / r.cols, col = i % r.cols
+            if col == 0, row > 0 { y += r.heights[row - 1] + spacing }
+            v.place(at: CGPoint(x: bounds.minX + CGFloat(col) * (r.column + spacing), y: y), proposal: ProposedViewSize(width: r.column, height: nil))
+        }
+    }
+}
+
 /// A number with what it is above it.
 struct Stat: View {
     var label: String

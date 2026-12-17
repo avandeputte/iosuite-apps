@@ -91,14 +91,14 @@ struct DayData {
             if first { sr = try await api.series(t, from: day, to: day, bucket: "day") } else { sr = try? await api.series(t, from: day, to: day, bucket: "day") }
             first = false
             guard let sr, let p = sr.points.first else { continue }
-            let v = p.v * HealthType.scale(sr.unit)
+            let sh = HealthType.shown(sr.unit), v = sh.v(p.v)
             if t == "apple_exercise_time" {
                 out.totals.append(Total(id: t, label: label, value: Fmt.hm(v), unit: ""))
             } else if t == "distance_walking_running" {
-                let parts = Fmt.distParts(sr.unit == "km" ? v * 1000 : sr.unit == "mi" ? v * 1609.344 : v)
+                let parts = Fmt.distParts(sr.unit == "km" ? p.v * 1000 : sr.unit == "mi" ? p.v * 1609.344 : p.v)
                 out.totals.append(Total(id: t, label: label, value: parts.0, unit: parts.1))
             } else {
-                out.totals.append(Total(id: t, label: label, value: Fmt.num(v, HealthType.dec(t, unit: sr.unit)), unit: HealthType.unit(sr.unit)))
+                out.totals.append(Total(id: t, label: label, value: Fmt.num(v, HealthType.dec(t, unit: sr.unit)), unit: sh.unit))
             }
         }
         out.ring = await ring
@@ -161,7 +161,7 @@ private struct DayPage: View {
             }
         }
         timeline(g)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+        Columns(minimum: 420) {
             if let n = d.night {
                 Card("Sleep that ended this morning") {
                     Hypnogram(night: n)

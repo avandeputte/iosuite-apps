@@ -39,6 +39,8 @@ private struct EmergencyPage: View {
     var card: EmergencyCard
     var act: Act
     @State private var pdf: URL?
+    @State private var frontFits = true
+    @State private var backFits = true
 
     static let most = 4
 
@@ -66,17 +68,21 @@ private struct EmergencyPage: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 10)], spacing: 10) {
-                Fitted(size: CardSide.size) { CardSide(card: card, front: true) }
-                Fitted(size: CardSide.size) { CardSide(card: card, front: false) }
+            Columns(minimum: 300, spacing: 10) {
+                Fitted(size: CardSide.size) { CardSide(card: card, front: true) { frontFits = $0 } }
+                Fitted(size: CardSide.size) { CardSide(card: card, front: false) { backFits = $0 } }
             }
-            Text("Printed at its real size: cut along the outer edge, fold along the middle line, and keep it with your ID. What does not fit on a side is cut off: shorten the conditions or the note, or take some medicines off the card.")
+            if !frontFits || !backFits {
+                Text("There is more than fits on the card: what does not fit is cut off. Shorten the conditions or the note, or take some medicines off the card (on the Medicines page).")
+                    .font(.footnote).foregroundStyle(.red)
+            }
+            Text("Printed at its real size: cut along the outer edge, fold along the middle line, and keep it with your ID.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .task(id: EmergencyPage.drawn(card)) {
             pdf = EmergencyPrint.pdf(card)
         }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+        Columns(minimum: 420) {
             VStack(spacing: 14) {
                 AboutCard(card: card, act: act)
                 Card("From the Medicines page") {
@@ -93,7 +99,7 @@ private struct EmergencyPage: View {
     }
 }
 
-/// Draws something of a fixed size at the width there is.
+/// Draws something of a fixed size at the width there is, as large as the column lets it be.
 private struct Fitted<Content: View>: View {
     var size: CGSize
     var content: Content
@@ -106,7 +112,6 @@ private struct Fitted<Content: View>: View {
     var body: some View {
         Color.clear
             .aspectRatio(size.width / size.height, contentMode: .fit)
-            .frame(maxWidth: size.width * 1.5)
             .overlay(alignment: .topLeading) {
                 GeometryReader { geo in
                     content.frame(width: size.width, height: size.height).scaleEffect(geo.size.width / size.width, anchor: .topLeading)
@@ -119,6 +124,8 @@ private struct Fitted<Content: View>: View {
 struct CardSide: View {
     var card: EmergencyCard
     var front: Bool
+    /// Told whether everything fits on the side.
+    var fits: ((Bool) -> Void)?
 
     static let size = CGSize(width: 342.4, height: 216)
     static let red = Color(hex: 0xc81e3a)
@@ -140,76 +147,88 @@ struct CardSide: View {
                 .frame(height: 24)
                 .background(CardSide.red)
             }
-            VStack(alignment: .leading, spacing: 5) {
-                if front { frontBody } else { backBody }
+            // as the web's card (static/app.css .ec-body): what does not fit is cut off at the side's edge, and the page says so
+            GeometryReader { room in
+                VStack(alignment: .leading, spacing: 4.4) {
+                    if front { frontBody } else { backBody }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: Bool.self, of: { $0.size.height > room.size.height + 1 }) { fits?(!$0) }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(EdgeInsets(top: 8, leading: 12, bottom: 6.4, trailing: 12))
             .clipped()
-            if !front {
-                Text("Updated " + CardSide.day(card.printed)).font(.system(size: 7)).foregroundStyle(Color(white: 0.4))
-                    .padding(.horizontal, 12).padding(.bottom, 5)
-            }
         }
         .frame(width: CardSide.size.width, height: CardSide.size.height)
+        // the date on the back stays in its corner, over whatever is under it (.ec-foot)
+        .overlay(alignment: .bottomTrailing) {
+            if !front {
+                Text("Updated " + CardSide.day(card.printed)).font(.system(size: 7)).foregroundStyle(Color(white: 0.45))
+                    .padding(.leading, 4).background(Color.white)
+                    .padding(.trailing, 12).padding(.bottom, 4.8)
+            }
+        }
         .foregroundStyle(.black)
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color(white: 0.6), lineWidth: 0.8))
     }
 
-    private func heading(_ t: String) -> some View {
-        Text(t.uppercased()).font(.system(size: 7, weight: .bold)).foregroundStyle(CardSide.red).padding(.top, 1)
+    /// A titled part of a side: its lines close together, as the web's .ec-sec.
+    private func section<Lines: View>(_ t: String, @ViewBuilder lines: () -> Lines) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(t.uppercased()).font(.system(size: 7.6, weight: .heavy)).kerning(0.4).foregroundStyle(CardSide.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color(hex: 0xe3a1a1)).frame(height: 0.8) }
+                .padding(.bottom, 1.6)
+            lines()
+        }
     }
-    private func line(_ bold: String, _ rest: String = "", bad: Bool = false) -> some View {
-        (Text(bold).fontWeight(.bold) + Text(rest)).font(.system(size: 9)).foregroundStyle(bad ? CardSide.red : .black)
+    private func line(_ bold: String, _ rest: String = "", dim: String = "", bad: Bool = false) -> some View {
+        (Text(bold).fontWeight(.bold) + Text(rest) + Text(dim).foregroundColor(Color(white: 0.33)))
+            .font(.system(size: 9.2)).lineSpacing(0.8).foregroundStyle(bad ? CardSide.red : .black)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var frontBody: some View {
-        Text(card.person.name ?? "").font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-        let facts = [card.person.born.map { "Born " + CardSide.day($0) }, (card.bloodType ?? "").isEmpty ? nil : "Blood type " + (card.bloodType ?? ""),
-                     card.organDonor.isEmpty ? nil : "Organ donor: " + card.organDonor].compactMap { $0 }
-        if !facts.isEmpty { Text(facts.joined(separator: "   ")).font(.system(size: 9)) }
-        heading("Allergies")
-        if card.allergies.isEmpty { line("", "No known allergies") }
-        ForEach(card.allergies) { a in
-            let more = [MedicineText.severity[a.severity]?.lowercased(), a.reaction.isEmpty ? nil : a.reaction].compactMap { $0 }.joined(separator: ": ")
-            line(a.name, more.isEmpty ? "" : " (" + more + ")", bad: a.severity == "severe")
+        VStack(alignment: .leading, spacing: 2.4) {
+            Text(card.person.name ?? "").font(.system(size: 14.8, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
+            let facts = [card.person.born.map { "Born " + CardSide.day($0) }, (card.bloodType ?? "").isEmpty ? nil : "Blood type " + (card.bloodType ?? ""),
+                         card.organDonor.isEmpty ? nil : "Organ donor: " + card.organDonor].compactMap { $0 }
+            if !facts.isEmpty { Text(facts.joined(separator: "   ")).font(.system(size: 9.2)).foregroundStyle(Color(white: 0.2)) }
         }
-        if !card.conditions.isEmpty {
-            heading("Conditions")
-            line("", card.conditions)
+        section("Allergies") {
+            if card.allergies.isEmpty { line("", "No known allergies") }
+            ForEach(card.allergies) { a in
+                let more = [MedicineText.severity[a.severity]?.lowercased(), a.reaction.isEmpty ? nil : a.reaction].compactMap { $0 }.joined(separator: ": ")
+                line(a.name, more.isEmpty ? "" : " (" + more + ")", bad: a.severity == "severe")
+            }
         }
-        if !card.notes.isEmpty {
-            heading("Also")
-            line("", card.notes)
-        }
+        if !card.conditions.isEmpty { section("Conditions") { line("", card.conditions) } }
+        if !card.notes.isEmpty { section("Also") { line("", card.notes) } }
     }
 
     @ViewBuilder private var backBody: some View {
         let doctors = card.doctors.filter { $0.found == true }, people = card.contacts.filter { $0.found == true }
         let papers = card.documents.filter { $0.found == true }
-        heading("Medicines")
-        if card.medicines.isEmpty { line("", "None") }
-        ForEach(card.medicines) { m in
-            line(m.name, (m.dose.isEmpty ? "" : " " + m.dose) + "  " + MedicineText.howOften(times: m.times, days: m.days, asNeeded: m.asNeeded))
+        section("Medicines") {
+            if card.medicines.isEmpty { line("", "None") }
+            ForEach(card.medicines) { m in
+                line(m.name, m.dose.isEmpty ? "" : " " + m.dose, dim: " " + MedicineText.howOften(times: m.times, days: m.days, asNeeded: m.asNeeded))
+            }
         }
         if !doctors.isEmpty {
-            heading(doctors.count > 1 ? "Doctors" : "Doctor")
-            ForEach(doctors) { x in line(x.name ?? "", CardSide.who(x, org: true)) }
+            section(doctors.count > 1 ? "Doctors" : "Doctor") { ForEach(doctors) { x in line(x.name ?? "", CardSide.who(x, org: true)) } }
         }
         if !people.isEmpty {
-            heading("In an emergency, call")
-            ForEach(people) { x in line(x.name ?? "", CardSide.who(x, org: false)) }
+            section("In an emergency, call") { ForEach(people) { x in line(x.name ?? "", CardSide.who(x, org: false)) } }
         }
         if !papers.isEmpty {
-            heading("Insurance")
-            ForEach(papers) { d in
-                let title = (d.issuer ?? "").isEmpty ? (d.title ?? "") : (d.issuer ?? "")
-                let rest = ((d.number ?? "").isEmpty ? [] : [d.number ?? ""]) + (d.fields ?? []).map { $0.name + " " + $0.value }
-                line(title, rest.map { " · " + $0 }.joined())
+            section("Insurance") {
+                ForEach(papers) { d in
+                    let title = (d.issuer ?? "").isEmpty ? (d.title ?? "") : (d.issuer ?? "")
+                    let rest = ((d.number ?? "").isEmpty ? [] : [d.number ?? ""]) + (d.fields ?? []).map { $0.name + " " + $0.value }
+                    line(title, rest.map { " · " + $0 }.joined())
+                }
             }
         }
     }
@@ -218,7 +237,7 @@ struct CardSide: View {
         var s = ""
         if org, let o = x.org, !o.isEmpty { s += ", " + o }
         if let r = x.relation, !r.isEmpty { s += ", " + r.lowercased() }
-        if let p = x.phone, !p.isEmpty { s += "  " + p }
+        if let p = x.phone, !p.isEmpty { s += " " + tel(p) }
         return s
     }
 }
@@ -403,7 +422,7 @@ private struct PeopleCard: View {
         var rest = ""
         if let o = x.org, !o.isEmpty { rest += ", " + o }
         if let r = x.relation, !r.isEmpty { rest += ", " + r.lowercased() }
-        let phone = (x.phone ?? "").isEmpty ? " · no phone number" : " · " + (x.phone ?? "")
+        let phone = (x.phone ?? "").isEmpty ? " · no phone number" : " · " + tel(x.phone ?? "")
         return Text(x.name ?? "").fontWeight(.semibold) + Text(rest) + Text(phone).foregroundColor(.secondary)
     }
 }
@@ -415,8 +434,8 @@ private struct PickRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            text.font(.subheadline)
-            Spacer(minLength: 8)
+            // on as many lines as it needs ("your own card in ioCo…" was cut off)
+            text.font(.subheadline).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Button(action: remove) { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Take it off the card")
         }
@@ -459,7 +478,7 @@ private struct ContactSearch: View {
             } label: {
                 HStack {
                     (Text(x.name ?? "").fontWeight(.semibold) + Text((x.org ?? "").isEmpty ? "" : ", " + (x.org ?? ""))
-                     + Text((x.phone ?? "").isEmpty ? "" : " · " + (x.phone ?? "")).foregroundColor(.secondary)).font(.subheadline)
+                     + Text((x.phone ?? "").isEmpty ? "" : " · " + tel(x.phone ?? "")).foregroundColor(.secondary)).font(.subheadline)
                     Spacer(minLength: 8)
                     Image(systemName: "plus.circle").foregroundStyle(Palette.brand)
                 }
@@ -520,3 +539,6 @@ private struct PapersCard: View {
         return parts.isEmpty ? "" : " · " + parts.joined(separator: " · ")
     }
 }
+
+/// A phone number kept on one line (.ec-tel): its spaces don't break.
+private func tel(_ p: String) -> String { p.replacingOccurrences(of: " ", with: "\u{00A0}") }

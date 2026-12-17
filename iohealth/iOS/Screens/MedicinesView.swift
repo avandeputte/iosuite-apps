@@ -16,7 +16,7 @@ struct MedicinesView: View {
         Page {
             if let problem { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red) }
             Loaded(day, turn: turn, load: { [day] api in try await api.medicines(date: day) }) { data in
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+                Columns(minimum: 420) {
                     DayCard(day: data.day, anyMedicine: !data.medicines.isEmpty, date: $day, act: act)
                     VStack(spacing: 14) {
                         MedicineList(medicines: data.medicines) { medicine = Editing(value: $0) }
@@ -161,7 +161,7 @@ private struct DayCard: View {
                     Spacer(minLength: 8)
                     if today {
                         Button("Took one") { Task { _ = await act { try await $0.tick(medicine: x.medicine) } } }
-                            .buttonStyle(.bordered).controlSize(.small)
+                            .buttonStyle(.bordered).controlSize(.small).fixedSize()
                     }
                 }
             }
@@ -187,28 +187,50 @@ private struct DoseRow: View {
 
     var body: some View {
         let late = dose.taken == nil && !dose.skipped && dose.at < Date().timeIntervalSince1970
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(MedicineText.time(dose.slot)).monospacedDigit().foregroundStyle(late ? Palette.bad : Color.secondary).frame(minWidth: 52, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                (Text(dose.name).fontWeight(.semibold) + Text(dose.dose.isEmpty ? "" : " " + dose.dose))
-                    .strikethrough(dose.skipped, color: .secondary)
-                if !dose.note.isEmpty { Text(dose.note).font(.caption).foregroundStyle(.secondary) }
-                if let at = dose.taken {
-                    Label("Taken " + Fmt.time(at), systemImage: "checkmark").font(.caption).foregroundStyle(Palette.ok)
-                } else if dose.skipped {
-                    Text("Skipped").font(.caption).foregroundStyle(.secondary)
-                }
+        let time = Text(MedicineText.time(dose.slot)).monospacedDigit().foregroundStyle(late ? Palette.bad : Color.secondary)
+            .fixedSize().frame(minWidth: 70, alignment: .leading)
+        // the buttons beside the medicine when it fits on its line, else under it (static/app.css .dose); a time,
+        // a name or a button is never broken
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                time
+                what
+                Spacer(minLength: 8)
+                buttons
             }
-            Spacer(minLength: 8)
-            if dose.taken != nil || dose.skipped {
-                Button("Undo") { tick(taken: false, skipped: false) }.buttonStyle(.bordered).controlSize(.small)
-            } else {
-                Button("Skip") { tick(taken: false, skipped: true) }.buttonStyle(.bordered).controlSize(.small)
-                Button { tick(taken: true, skipped: false) } label: { Label("Taken", systemImage: "checkmark") }
-                    .buttonStyle(.borderedProminent).controlSize(.small)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                time
+                VStack(alignment: .leading, spacing: 6) {
+                    what
+                    HStack(spacing: 8) { buttons }
+                }
+                Spacer(minLength: 0)
             }
         }
         .font(.subheadline)
+    }
+
+    private var what: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            (Text(dose.name).fontWeight(.semibold) + Text(dose.dose.isEmpty ? "" : " " + dose.dose))
+                .strikethrough(dose.skipped, color: .secondary)
+            if !dose.note.isEmpty { Text(dose.note).font(.caption).foregroundStyle(.secondary) }
+            if let at = dose.taken {
+                Label("Taken " + Fmt.time(at), systemImage: "checkmark").font(.caption).foregroundStyle(Palette.ok)
+            } else if dose.skipped {
+                Text("Skipped").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if dose.taken != nil || dose.skipped {
+            Button("Undo") { tick(taken: false, skipped: false) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
+        } else {
+            Button("Skip") { tick(taken: false, skipped: true) }.buttonStyle(.bordered).controlSize(.small).fixedSize()
+            Button { tick(taken: true, skipped: false) } label: { Label("Taken", systemImage: "checkmark") }
+                .buttonStyle(.borderedProminent).controlSize(.small).fixedSize()
+        }
     }
 }
 
@@ -269,7 +291,7 @@ struct Badge: View {
     var color = Color.secondary
     init(_ text: String, color: Color = .secondary) { self.text = text; self.color = color }
     var body: some View {
-        Text(text).font(.caption2).foregroundStyle(color).padding(.horizontal, 6).padding(.vertical, 2)
+        Text(text).font(.caption2).foregroundStyle(color).lineLimit(1).fixedSize().padding(.horizontal, 6).padding(.vertical, 2)
             .background(color.opacity(0.14), in: Capsule())
     }
 }
