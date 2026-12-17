@@ -40,12 +40,28 @@ behind your reverse proxy or plain HTTP on your own network.
   power over time (the cursor moves a marker along the route); splits per km or mile; heart rate zones; best efforts;
   laps, segments and every statistic; the glucose curve around it.
 
+- **Correlations**: whether two metrics go together, the same day or the day after: the correlation, a dot per day,
+  and what else goes with the second one.
+- **Map**: every workout's route in the colour of its activity, of a period or of one activity; touch a route for its
+  workout.
+- **Records**: the fastest running efforts, the best days, the best health readings, ring streaks and the bests of
+  each activity.
+- **Sleep**: the averages, the stages of each night, bedtime and wake time, and a night's stages over time.
+- **Glucose**: the averages, GMI and time in range; the readings with other metrics below them and the workouts
+  shaded; the daily pattern; time in range per day; how glucose moves around workouts and meals.
+- **Medicines**: the doses of a day to tick taken or skipped, the medicines with their times and days, the allergies,
+  and the last 30 days. **Reminders** are this device's own notifications, at each time a medicine is due, with a
+  **Taken** button: on every iPhone and iPad signed in, whether it syncs or not (Settings › Medicine reminders turns
+  them off on a device).
+- **Emergency card**: the wallet-size card with your allergies, conditions, medicines, doctors, people to call and
+  insurance, to print or share as a PDF; what it says about you is edited here, the doctors and people come from
+  ioContact and the insurance from ioDocs.
+- **Settings**: what the account keeps, the same as on the web (units, the sections and metrics shown, the glucose
+  unit and range, the maximum heart rate, goals and alerts), and this device's sign-in and medicine reminders.
+
 On an iPhone the pages are a bottom bar with the rest under More; on an iPad a sidebar beside the page.
 
-Units, the pages and metrics shown, the glucose unit and range, goals and alerts are the account's settings on the web
-(Settings › Display, Health, Goals and alerts): the app follows them. Map, Sleep, Glucose, Correlations, Records,
-Medicines and the Emergency card are still to come to the app; CSV and PDF export and the suite's admin panel stay on
-the web.
+CSV and PDF export, and the settings of the server and of the suite (People, Apps, Servers, Keys), stay on the web.
 
 **The suite's accounts**: the one sign-in of the ioSuite apps (`shared/DeviceSignIn`, see `shared/README.md`): the
 server's address for apps, the name and password (and the two-step code when asked) get this device an app password
@@ -105,8 +121,8 @@ and clinical (FHIR) records (a separate entitlement Apple grants per app).
 |---|---|
 | `iOS/App/` | the app's frame: the Sync bar on top, the tab bar (iPhone) or sidebar (iPad), sign-in, Settings |
 | `iOS/Sync/` | sending Health data: Health reading, type selection, the sync engine and client, background sync, the Sync page |
-| `iOS/Data/` | the server's read API (`HealthAPI`: the calls the server's `iohealth/app.json` lists under `devices`; a call added here has to be added there), its replies, and what is around every page (`HealthModel`) |
-| `iOS/Screens/` | Dashboard, Day, Metrics, Workouts and one workout |
+| `iOS/Data/` | the server's API (`HealthAPI`: the calls the server's `iohealth/app.json` lists under `devices`; a call added here has to be added there), its replies, what is around every page (`HealthModel`), the glucose maths, and the medicine reminders (`MedicineReminders`) |
+| `iOS/Screens/` | a file per page: Dashboard, Day, Metrics, Workouts and one workout, Correlations, the map of routes, Records, Sleep, Glucose, Medicines, the Emergency card |
 | `iOS/UI/` | how numbers, units and names are written (as the web app writes them), cards, rings, charts |
 | `Shared/` | the upload line format (`SyncProtocol.swift`), the same as the server's |
 | `tools/` | `testflight.sh` (build, sign and upload to TestFlight) and its export options; `icon.svg`, the app icon as drawn (the PNG in Assets is this at 1024 px) |

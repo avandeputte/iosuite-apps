@@ -73,22 +73,255 @@ struct GlucoseReply: Decodable {
         var min: Double
         var max: Double
         var lows: Int
+        var sd: Double
         var ranges: Ranges
     }
     /// [time, mg/dL] and, for a meter, "before meal" or "after meal".
     struct Reading: Decodable, Hashable {
         var t: Double
         var mgdl: Double
+        var meal: String?
         init(from decoder: Decoder) throws {
             var c = try decoder.unkeyedContainer()
             t = try c.decode(Double.self)
             mgdl = try c.decode(Double.self)
+            meal = c.isAtEnd ? nil : try? c.decode(String.self)
         }
+    }
+    /// The readings of a quarter of an hour of the day, over every day of the period: the daily pattern.
+    struct Bin: Decodable, Hashable {
+        var minute: Double
+        var p5: Double
+        var p25: Double
+        var p50: Double
+        var p75: Double
+        var p95: Double
+    }
+    struct Day: Decodable, Hashable {
+        var date: String
+        var n: Int
+        var mean: Double
+        var sd: Double
+        var ranges: Ranges
     }
     var recordedUnit: String
     var target: [Double]
     var stats: Stats
     var readings: [Reading]
+    var agp: [Bin]
+    var days: [Day]
+}
+
+/// The GPS route of a workout, thinned for a map of many: points are [latitude, longitude].
+struct RouteLine: Decodable, Identifiable {
+    var uuid: String
+    var activityType: String
+    var start: Double
+    var distance: Double
+    var points: [[Double]]
+    var id: String { uuid }
+}
+
+/// Bests per activity, best days, best health readings and ring streaks.
+struct RecordsReply: Decodable {
+    struct Record: Decodable, Hashable {
+        /// workout, day or health
+        var group: String
+        var name: String
+        var value: Double
+        var unit: String?
+        var when: Double
+        var uuid: String?
+        var type: String?
+    }
+    struct Total: Decodable, Hashable {
+        var activityType: String
+        var count: Int
+        var duration: Double
+        var distance: Double
+        var energy: Double
+        var first: Double
+    }
+    struct Ring: Decodable, Hashable {
+        var ring: String
+        var current: Int
+        var longest: Int
+        var longestEnded: String
+        var daysClosed: Int
+    }
+    var records: [Record]
+    var totals: [Total]
+    var rings: [Ring]
+}
+
+/// The fastest stretch of a distance anywhere in the routes of an activity.
+struct BestEffort: Decodable, Hashable {
+    var name: String
+    var distance: Double
+    var seconds: Double
+    var uuid: String
+    var start: Double
+}
+
+// MARK: medicines and allergies (iohealth/meds.py)
+
+struct Medicine: Decodable, Identifiable, Hashable {
+    var id: Int
+    var name: String
+    var dose: String
+    var reason: String
+    var note: String
+    /// HH:MM, the person's local time; none: taken when needed
+    var times: [String]
+    /// 0 Monday … 6 Sunday
+    var days: [Int]
+    var asNeeded: Bool
+    var startOn: String?
+    var endOn: String?
+    var remind: Bool
+    var onCard: Bool
+    var stoppedOn: String?
+
+    func taken(on day: String = Fmt.today) -> Bool {
+        (startOn == nil || startOn! <= day) && (endOn == nil || day <= endOn!) && (stoppedOn == nil || day < stoppedOn!)
+    }
+}
+
+struct Allergy: Decodable, Identifiable, Hashable {
+    var id: Int
+    var name: String
+    var reaction: String
+    /// severe, moderate, mild or ""
+    var severity: String
+    var note: String
+}
+
+struct MedicineDay: Decodable {
+    struct Dose: Decodable, Hashable, Identifiable {
+        var medicine: Int
+        var name: String
+        var dose: String
+        var note: String
+        var slot: String
+        var at: Double
+        var taken: Double?
+        var skipped: Bool
+        var id: String { "\(medicine) \(slot)" }
+    }
+    struct Extra: Decodable, Hashable, Identifiable {
+        struct Taken: Decodable, Hashable {
+            var at: Double
+        }
+        var medicine: Int
+        var name: String
+        var dose: String
+        var note: String
+        var taken: [Taken]
+        var id: Int { medicine }
+    }
+    var date: String
+    var doses: [Dose]
+    var asNeeded: [Extra]
+}
+
+struct MedicinesReply: Decodable {
+    var medicines: [Medicine]
+    var allergies: [Allergy]
+    var day: MedicineDay
+}
+
+struct MedicineHistory: Decodable {
+    struct Count: Decodable, Hashable {
+        var medicine: Int
+        var due: Int
+        var taken: Int
+        var skipped: Int
+    }
+    struct Day: Decodable, Hashable {
+        var date: String
+        var medicines: [Count]
+    }
+    var to: String
+    var days: [Day]
+    var names: [String: String]
+}
+
+// MARK: the emergency card (iohealth/emergency.py)
+
+struct EmergencyCard: Decodable {
+    struct Person: Decodable {
+        var name: String?
+        var born: String?
+    }
+    struct Me: Decodable {
+        var id: Int
+        var name: String
+    }
+    /// A doctor or someone to call, from ioContact. found false: a contact the person no longer sees; nil: ioContact did not answer.
+    struct Who: Decodable, Identifiable, Hashable {
+        var id: Int
+        var found: Bool?
+        var name: String?
+        var org: String?
+        var phone: String?
+        var relation: String?
+    }
+    struct Paper: Decodable, Identifiable, Hashable {
+        struct Field: Decodable, Hashable {
+            var name: String
+            var value: String
+        }
+        var id: Int
+        var found: Bool?
+        var title: String?
+        var issuer: String?
+        var number: String?
+        var fields: [Field]?
+        var suggested: Bool?
+    }
+    struct OnCard: Decodable, Identifiable, Hashable {
+        var id: Int
+        var name: String
+        var dose: String
+        var times: [String]
+        var days: [Int]
+        var asNeeded: Bool
+    }
+    struct Kept: Decodable {
+        var bloodType: String
+        var organDonor: String
+        var conditions: String
+        var notes: String
+        var doctors: [Int]
+        var contacts: [Int]
+        var documents: [Int]
+    }
+    struct Problem: Decodable, Hashable {
+        var app: String
+        var message: String
+    }
+    struct Other: Decodable {
+        var on: Bool
+    }
+    var person: Person
+    var me: Me?
+    var bloodType: String?
+    var organDonor: String
+    var conditions: String
+    var notes: String
+    var allergies: [Allergy]
+    var medicines: [OnCard]
+    var doctors: [Who]
+    var contacts: [Who]
+    var documents: [Paper]
+    var kept: Kept
+    var problems: [Problem]
+    var apps: [String: Other]
+    var printed: String
+}
+
+struct Found<T: Decodable>: Decodable {
+    var items: [T]
 }
 
 struct UsualFinding: Decodable, Hashable {

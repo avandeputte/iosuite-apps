@@ -48,7 +48,10 @@ final class SyncEngine: ObservableObject {
 
     func signedIn(_ c: DeviceCredential) {
         credential = c
-        Task { await HealthModel.shared.reload() }
+        Task {
+            await HealthModel.shared.reload()
+            await MedicineReminders.shared.refresh()
+        }
     }
 
     func signOut() async {
@@ -64,6 +67,7 @@ final class SyncEngine: ObservableObject {
     func lostSignIn() {
         DeviceCredentialStore(app: .iohealth).forgetPassword()
         credential = nil
+        Task { await MedicineReminders.shared.clear() }
     }
 
     @Published private(set) var lastSynced: Date? = UserDefaults.standard.object(forKey: "lastSynced") as? Date
@@ -162,6 +166,7 @@ final class SyncEngine: ObservableObject {
             remember(trigger: trigger)
             state = ranOutOfTime ? .paused(n) : .done(n)
             await HealthModel.shared.synced(items: n)
+            await MedicineReminders.shared.refresh()
         } catch SyncError.unauthorized {
             lostSignIn()
             state = .failed(SyncError.unauthorized.localizedDescription)
