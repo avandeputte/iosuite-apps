@@ -40,11 +40,8 @@ final class ExploreModel: ObservableObject {
     @Published var trips: [Trip] = []
     @Published var concepts: [Concept] = []
     @Published var account: Account?
-    /// From the server's status: editing is on, there is no digiKam database ("None" in Settings), and how many
-    /// edits made here are not in digiKam's database yet (the web app's S.EDITING, S.NO_DK and S.PENDING).
+    /// From the server's status: editing is on (the web app's S.EDITING).
     @Published var editing = false
-    @Published var noDigikam = false
-    @Published var pending = 0
 
     static var monthDay: String {
         let c = Calendar.current.dateComponents([.month, .day], from: Date())
@@ -82,8 +79,6 @@ final class ExploreModel: ObservableObject {
     func loadStatus() async {
         guard let j = try? await IopixClient.shared.json("api/status") else { return }
         editing = j["editing"] as? Bool ?? false
-        noDigikam = (j["digikam"] as? [String: Any])?["none"] as? Bool ?? false
-        pending = (j["pendingEdits"] as? NSNumber)?.intValue ?? 0
     }
 
     func loadToday() async {
@@ -577,7 +572,6 @@ struct ExploreView: View {
             p += [Pill(label: "Date suggestions", route: "#/datesuggest"), Pill(label: "Place suggestions", route: "#/placesuggest"),
                   Pill(label: "Jersey numbers", route: "#/jerseys"), Pill(label: "Clothing matches", route: "#/clothing")]
         }
-        if model.editing && !model.noDigikam { p.append(Pill(label: "Edited here, not yet in digiKam", count: model.pending, route: "#/photos?edited=1")) }
         p.append(Pill(label: "Map", count: s.geotagged, route: "#/map"))
         return p
     }

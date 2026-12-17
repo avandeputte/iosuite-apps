@@ -29,8 +29,6 @@ struct EditDetail: Equatable {
     var width = 0.0, height = 0.0
     var video = false
     var rating = 0
-    var pick = 0
-    var color = 0
     var title = ""
     var caption = ""
     var taken: Date?
@@ -71,8 +69,6 @@ struct EditDetail: Equatable {
         height = num("h") ?? 0
         video = ((d["video"] as? NSNumber)?.intValue ?? 0) != 0
         rating = max(0, Int(num("rating") ?? 0))
-        pick = Int(num("pick") ?? 0)
-        color = Int(num("color") ?? 0)
         title = str("title") ?? ""
         caption = str("caption") ?? ""   // never caption_ai
         taken = str("taken").flatMap { Self.takenFormat.date(from: String($0.prefix(19))) }
@@ -121,7 +117,7 @@ enum EditAPI {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 409 {
             let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            throw Failure(message: j?["detail"] as? String ?? "ioPix can't change this right now (is digiKam open?). Try again in a moment.")
+            throw Failure(message: j?["detail"] as? String ?? "ioPix can't change this right now. Try again in a moment.")
         }
         // the server says why it refuses (editing turned off): that reason, not "could not connect"
         if code == 503, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let why = j["detail"] as? String {
@@ -138,7 +134,7 @@ enum EditAPI {
         EditDetail(json: try await get("api/photo/\(id)"))
     }
 
-    /// Metadata changes (rating, pick, color, title, caption, taken, gps, add_tags, remove_tags) for photos.
+    /// Metadata changes (rating, title, caption, taken, gps, add_tags, remove_tags) for photos.
     /// A list of the photos that could not be changed comes back in "failed".
     @discardableResult
     static func edit(_ ids: [Int], _ changes: [String: Any]) async throws -> [String: Any] {
@@ -171,7 +167,7 @@ final class EditCatalog: ObservableObject {
         let id: Int, name: String, full: String, parent: Int?, count: Int
     }
 
-    @Published private(set) var tags: [Entry] = []      // keywords, not people, not digiKam's own (_) tags
+    @Published private(set) var tags: [Entry] = []      // keywords, not people, not the library's own (_) tags
     @Published private(set) var people: [Entry] = []    // person tags
     @Published private(set) var folders: [Entry] = []   // full = the folder's path
     @Published private(set) var recent: [Int] = []

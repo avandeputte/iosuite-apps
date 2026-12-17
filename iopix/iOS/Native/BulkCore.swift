@@ -62,10 +62,8 @@ final class BulkCatalog: ObservableObject {
     @Published private(set) var searches: [Search] = []
     @Published private(set) var canShareAlbums = false
     @Published private(set) var canPrivateAlbums = false
-    /// Editing metadata (sidecars) is on for this server and account.
+    /// Changing the library (metadata, and moving, renaming and trashing files) is on for this server and account.
     @Published private(set) var editing = false
-    /// Moving, renaming and trashing files too (editing plus database writes).
-    @Published private(set) var canManage = false
     @Published private(set) var lossless = false
     @Published private(set) var signedIn = false
     /// Content search ("photos that look like…") is on for this server.
@@ -87,7 +85,6 @@ final class BulkCatalog: ObservableObject {
         if let meta = await m { apply(meta: meta) }
         if let s = await st {
             editing = s["editing"] as? Bool ?? false
-            canManage = editing && (s["dbWrite"] as? Bool ?? false)
             lossless = s["lossless"] != nil && !(s["lossless"] is NSNull)
             signedIn = s["user"] is [String: Any]
             semantic = (s["semantic"] as? [String: Any])?["enabled"] as? Bool ?? false
@@ -243,8 +240,6 @@ extension BulkCatalog {
             case "fmt": add(k, v, v, "doc")
             case "creator": add(k, v, "By \(v)", "c.circle")
             case "rating": add(k, v, "\(v)★ and up", "star")
-            case "pick": add(k, v, ["No pick label", "Rejected", "Pending", "Accepted"][min(max(Int(v) ?? 0, 0), 3)], "flag")
-            case "color": add(k, v, "Colour: \(Self.colorNames[min(max(Int(v) ?? 0, 0), 9)])", "paintpalette")
             case "type": add(k, v, v == "video" ? "Videos" : "Photos only", v == "video" ? "video" : "photo")
             case "geo": add(k, v, v == "1" ? "Has location" : "No location", "mappin")
             case "untagged": add(k, v, "Untagged", "tag.slash")
@@ -273,7 +268,6 @@ extension BulkCatalog {
             case "obj": add(k, v, "Shows: \(v)", "sparkles")
             case "npeople": add(k, v, v == "0" ? "No people" : "\(v) \(v == "1" ? "person" : "people")", "person.2")
             case "dupes": add(k, v, "Duplicates", "doc.on.doc")
-            case "edited": add(k, v, "Edited here, not yet in digiKam", "pencil")
             case "ids": add(k, v, "\(v.split(separator: ",").count.formatted()) chosen photos", "checkmark.circle")
             default:
                 let parts = k.split(separator: "_")
@@ -285,10 +279,6 @@ extension BulkCatalog {
         }
         return out
     }
-
-    /// digiKam's colour labels, in its order (0 is none).
-    static let colorNames = ["None", "Red", "Orange", "Yellow", "Green", "Blue", "Magenta", "Gray", "Black", "White"]
-    static let colorValues: [Color] = [.clear, .red, .orange, .yellow, .green, .blue, Color(red: 0.85, green: 0.2, blue: 0.75), .gray, .black, .white]
 }
 
 /// The filters of a list as chips under its title, each with a cross to drop it.

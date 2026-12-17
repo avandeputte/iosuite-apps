@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Your albums in iopix (not digiKam's folders): shared ones everybody sees, private ones only you see.
+/// Your albums in iopix (not the folders on disk): shared ones everybody sees, private ones only you see.
 @MainActor
 final class AlbumList: ObservableObject {
     struct Item: Identifiable, Hashable {

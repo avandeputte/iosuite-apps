@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-/// The trash: photos moved there here or in digiKam (each album root's .dtrash folder), to restore or delete for good.
+/// The trash: photos moved there, kept with their sidecars, to restore or delete for good.
 struct ManageTrashScreen: View {
     struct Item: Identifiable, Hashable {
         let info: String
@@ -28,7 +28,7 @@ struct ManageTrashScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Photos moved to the trash, here or in digiKam, stay with their sidecars until they're restored or deleted for good. Tap photos to select them.")
+                Text("Photos moved to the trash stay with their sidecars until they're restored or deleted for good. Tap photos to select them.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let problem { Text(problem).foregroundStyle(.secondary) }
                 if loaded && items.isEmpty && problem == nil {

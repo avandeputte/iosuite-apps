@@ -25,7 +25,7 @@ struct AdminModelsScreen: View {
     var body: some View {
         List {
             Section {
-                Text("Everything runs on the server and is stored in its data folder; nothing is written to digiKam. New and changed photos are picked up automatically. Where a feature can run on more than one model, the default is the small, fast one; the others are more accurate and slower, each downloaded once. Models never update on their own.")
+                Text("Everything runs on the server and is stored in its own database and data folder; none of it is written into the photos. New and changed photos are picked up automatically. Where a feature can run on more than one model, the default is the small, fast one; the others are more accurate and slower, each downloaded once. Models never update on their own.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button { Task { await notice.run("Checking for new and changed photos…") { try await AdminAPI.post("api/analysis/run", ["job": "all"]); await load() } } } label: {
                     Label("Check new and changed photos", systemImage: "sparkles")
@@ -85,7 +85,7 @@ struct AdminModelsScreen: View {
             }
             if j.str("key") == "facedetect" && j.bool("enabled") && !j.bool("running") && done < total {
                 Button("Look for faces now") {
-                    confirm = AdminConfirm(title: "Look for faces in the \(AdminFormat.n(total - done)) photos not checked yet?", message: "New faces are added to digiKam's database as unnamed faces; faces already marked stay as they are.", button: "Look for faces") {
+                    confirm = AdminConfirm(title: "Look for faces in the \(AdminFormat.n(total - done)) photos not checked yet?", message: "New faces are added to the library as unnamed faces; faces already marked stay as they are.", button: "Look for faces") {
                         await notice.run(nil) {
                             let r = try await AdminAPI.post("api/analysis/run", ["job": "facedetect"])
                             notice.say("Looking for faces in \(AdminFormat.n(r.int("queued"))) photos.")

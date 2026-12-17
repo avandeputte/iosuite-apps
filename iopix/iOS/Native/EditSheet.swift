@@ -8,9 +8,9 @@ enum EditOutcome {
     case added(Int)     // a new version was saved (adjustments): its id
 }
 
-/// Editing one photo, as in the web app's viewer and its editing panel: title, caption, rating, pick and colour
-/// labels, date taken, keywords and location (saved together), and the tools: faces, rotate or flip, crop,
-/// adjustments, rename, move, trash, undo edits, the photo's edit log and all of its metadata.
+/// Editing one photo, as in the web app's viewer and its editing panel: title, caption, rating,
+/// date taken, keywords and location (saved together), and the tools: faces, rotate or flip, crop,
+/// adjustments, rename, move, trash, undo of the last change, the photo's edit log and all of its metadata.
 /// Shown only to accounts that can change the library (editors and admins).
 struct PhotoEditSheet: View {
     let photo: Int
@@ -60,8 +60,6 @@ struct PhotoEditSheet: View {
         if draft.title.trimmingCharacters(in: .whitespacesAndNewlines) != o.title { c["title"] = draft.title.trimmingCharacters(in: .whitespacesAndNewlines) }
         if draft.caption.trimmingCharacters(in: .whitespacesAndNewlines) != o.caption { c["caption"] = draft.caption.trimmingCharacters(in: .whitespacesAndNewlines) }
         if draft.rating != o.rating { c["rating"] = draft.rating }
-        if draft.pick != o.pick { c["pick"] = draft.pick }
-        if draft.color != o.color { c["color"] = draft.color }
         // the date, and how much of it is known (an approximate one goes as "YYYY" or "YYYY-MM")
         let known = DateKnown(level: draft.precision), was = DateKnown(level: o.precision)
         let cal = DateKnown.utc
@@ -138,9 +136,9 @@ struct PhotoEditSheet: View {
         .confirmationDialog("Move this photo to the trash?", isPresented: $confirmTrash, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) { Task { await trash() } }
         } message: { Text("It can be restored from the trash in ioPix.") }
-        .confirmationDialog("Undo the edits ioPix made to this photo?", isPresented: $confirmRevert, titleVisibility: .visible) {
-            Button("Undo edits", role: .destructive) { Task { await revert() } }
-        } message: { Text("Its sidecar goes back to how it was before ioPix first changed it.") }
+        .confirmationDialog("Undo the last change made to this photo?", isPresented: $confirmRevert, titleVisibility: .visible) {
+            Button("Undo the last change", role: .destructive) { Task { await revert() } }
+        } message: { Text("The values from before it go back into the library, the sidecar and the file. The edit log has every change, each with its own Undo.") }
     }
 
     private func close() { if let inPane { inPane() } else { dismiss() } }
@@ -214,7 +212,7 @@ struct PhotoEditSheet: View {
                 TextField("Title", text: $draft.title)
                 TextField("Caption", text: $draft.caption, axis: .vertical).lineLimit(2...8)
             }
-            Section("Rating and labels") {
+            Section("Rating") {
                 HStack(spacing: 14) {
                     ForEach(1...5, id: \.self) { n in
                         Button { draft.rating = draft.rating == n ? 0 : n } label: {
@@ -226,14 +224,6 @@ struct PhotoEditSheet: View {
                     }
                     Spacer()
                     if draft.rating > 0 { Button("Clear") { draft.rating = 0 }.font(.footnote) }
-                }
-                Picker("Pick label", selection: $draft.pick) {
-                    Text("None").tag(0); Text("Rejected").tag(1); Text("Pending").tag(2); Text("Accepted").tag(3)
-                }
-                Picker("Color label", selection: $draft.color) {
-                    ForEach(Array(Self.colors.enumerated()), id: \.offset) { i, c in
-                        HStack { Circle().fill(c.1).frame(width: 12, height: 12); Text(c.0) }.tag(i)
-                    }
                 }
             }
             Section {
@@ -336,7 +326,7 @@ struct PhotoEditSheet: View {
                 tool("Edit log…", "clock.arrow.circlepath") { history = true }
                 tool("All metadata…", "list.bullet.rectangle") { metadata = true }
                 if original?.edited == true {
-                    Button(role: .destructive) { confirmRevert = true } label: { Label("Undo ioPix's edits", systemImage: "arrow.uturn.backward") }
+                    Button(role: .destructive) { confirmRevert = true } label: { Label("Undo the last change", systemImage: "arrow.uturn.backward") }
                 }
                 Button(role: .destructive) { confirmTrash = true } label: { Label("Move to Trash", systemImage: "trash") }
             }
@@ -356,10 +346,6 @@ struct PhotoEditSheet: View {
         let have = Set(draft.keywords.map(\.id))
         return catalog.recent.compactMap { catalog.tag($0) }.filter { !have.contains($0.id) }.prefix(8).map { $0 }
     }
-
-    static let colors: [(String, Color)] = [
-        ("None", .clear), ("Red", .red), ("Orange", .orange), ("Yellow", .yellow), ("Green", .green),
-        ("Blue", .blue), ("Magenta", .pink), ("Gray", .gray), ("Black", .black), ("White", .white)]
 
     // MARK: actions
 
@@ -455,15 +441,17 @@ struct PhotoEditSheet: View {
         }
     }
 
+    /// Undo of the photo's last change, through the edit log: the values from before it, applied as a new edit.
     private func revert() async {
         await run("Undoing…") {
-            let r = try await EditAPI.post("api/edit/revert", ["ids": [photo]])
-            if let f = (r["failed"] as? [[String: Any]])?.first { throw EditAPI.Failure(message: f["error"] as? String ?? "The edits were not undone.") }
+            let log = try await EditAPI.get("api/history", [URLQueryItem(name: "photo", value: String(photo)), URLQueryItem(name: "limit", value: "1")])
+            guard let e = (log["entries"] as? [[String: Any]])?.first, e["action"] as? String == "edit", let id = (e["id"] as? NSNumber)?.intValue else {
+                throw EditAPI.Failure(message: "The last change of this photo is not an edit made here. The edit log has every change, each with its own Undo.")
+            }
+            try await EditAPI.post("api/history/\(id)/restore", ["kind": "undo"])
             onOutcome(.changed)
             await load()
-            // nothing reverted: the edits were already written into digiKam's database (undo them in the edit log)
-            guard ((r["reverted"] as? NSNumber)?.intValue ?? 0) > 0 else { return "Nothing to undo here: these edits are already in digiKam. Each one can be undone in the edit log." }
-            return "Edits undone; the sidecar is back as it was."
+            return "Last change undone."
         }
     }
 

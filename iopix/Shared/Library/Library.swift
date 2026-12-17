@@ -262,7 +262,7 @@ final class LibraryStore: ObservableObject {
 
     /// Tags that are not people and hold photos. A tag that only groups people (People, People/Van de Putte) is
     /// left out, and so is everything under a top-level tag that is mostly people: those are on the People page.
-    /// digiKam's own internal tags (names starting with _) too.
+    /// The library's own internal tags (names starting with _) too.
     private static func tags(from raw: [[String: Any]]) -> [TagItem] {
         struct Raw { let id: Int, pid: Int?, name: String, person: Bool, n: Int, all: Int, cover: Int? }
         let list = raw.compactMap { t -> Raw? in
@@ -282,7 +282,7 @@ final class LibraryStore: ObservableObject {
             memo[t.id] = r
             return r
         }
-        // a top-level tag that is mostly people (digiKam's People) is left out whole: a name in it that was never
+        // a top-level tag that is mostly people (People) is left out whole: a name in it that was never
         // marked as a person (People/Kline/Carole Kline) is still a person, not a theme
         let byID = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         func root(_ t: Raw) -> Int {

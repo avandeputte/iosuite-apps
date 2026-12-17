@@ -19,8 +19,8 @@ struct EditHistoryView: View {
     @State private var problem: String?
 
     static let actions = ["edit": "Edit", "face": "Face", "tag": "Tag", "deleted": "Deleted", "trashed": "Trashed", "moved": "Moved",
-                          "restore": "Restore", "sync": "Sync", "database": "digiKam", "revert": "Undo", "added": "Added",
-                          "guard": "Protected", "lossless": "File"]
+                          "restore": "Restore", "sync": "Sync", "renamed": "Renamed", "added": "Added",
+                          "guard": "Protected", "lossless": "File", "filerepair": "Repair"]
     static let restoreLabels = ["undo": "Undo", "trash": "Restore from trash", "sidecar": "Restore sidecar",
                                 "original": "Restore original file", "deleted": "Restore photo"]
 

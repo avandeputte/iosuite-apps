@@ -28,7 +28,7 @@ private func trashPhotos(_ ids: [Int]) async -> Notice {
 
 // MARK: - Duplicate files
 
-/// Files with identical content (same digiKam hash and size), largest first; editors move the extra copies to the
+/// Files with identical content (same fingerprint and size), largest first; editors move the extra copies to the
 /// trash.
 struct ManageDuplicatesScreen: View {
     @AppStorage(ManageThumbSize.key) private var thumbSize = "list"
@@ -400,7 +400,7 @@ struct ManageQualityScreen: View {
             Button("Ignore these unnamed faces") { ignoring = c.photos; confirm = "ignore" }
             Button("Accept them as they are") { Task { await accept(c.key, c.photos) } }
         case "untagged":
-            if catalog.canManage { Button("Find faces in all shown") { Task { await findFaces(c.photos) } } }
+            if catalog.editing { Button("Find faces in all shown") { Task { await findFaces(c.photos) } } }
             Button("Accept all shown") { Task { await accept(c.key, c.photos) } }
         case "nolocation":
             if catalog.editing {
@@ -451,15 +451,15 @@ struct ManageQualityScreen: View {
                         }
                     case "wrongfolder":
                         if catalog.editing { Button("Fix the date") { dating = Picked(ids: [x.photo]) } }
-                        if catalog.canManage {
+                        if catalog.editing {
                             if let path = x.suggestPath { Button("Move to \(path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))") { Task { await moveToDateFolder([x]) } } }
                             else { Button("Move to a folder…") { Task { if !tree.loaded { await tree.load() }; movePick = x } } }
                         }
                     case "unnamed":
                         Button("Name them") { nameThem(c, x) }
-                        if catalog.canManage { Button("Ignore") { ignoring = [x.photo]; confirm = "ignore" } }
+                        if catalog.editing { Button("Ignore") { ignoring = [x.photo]; confirm = "ignore" } }
                     case "untagged":
-                        if catalog.canManage { Button("Find faces") { Task { await findFaces([x.photo]) } } }
+                        if catalog.editing { Button("Find faces") { Task { await findFaces([x.photo]) } } }
                     default: EmptyView()
                     }
                     if ["nolocation", "baddate", "wrongfolder", "unnamed", "untagged"].contains(c.key) {
@@ -531,7 +531,7 @@ struct ManageQualityScreen: View {
                 case "wrongfolder":
                     Button("Fix their date…") { dating = Picked(ids: Array(ticked)) }.buttonStyle(.borderedProminent)
                     let movable = items.filter { $0.suggestID != nil }
-                    if catalog.canManage && !movable.isEmpty { Button("Move \(movable.count) to the folder for their date") { Task { await moveToDateFolder(movable) } }.buttonStyle(.bordered) }
+                    if catalog.editing && !movable.isEmpty { Button("Move \(movable.count) to the folder for their date") { Task { await moveToDateFolder(movable) } }.buttonStyle(.bordered) }
                 default: EmptyView()
                 }
                 Button("Accept them as they are") { let ids = Array(ticked), key = tickedCheck; Task { await accept(key, ids); untickAll() } }.buttonStyle(.bordered)
@@ -692,8 +692,8 @@ struct ManageHistoryScreen: View {
     @State private var notice: Notice?
 
     private static let actions: [(String, String)] = [("", "All changes"), ("edit", "Edits"), ("lossless", "Files"), ("tag", "Tags"), ("face", "Faces"), ("moved", "Moved"),
-                                                      ("trashed", "Trashed"), ("deleted", "Deleted"), ("added", "Added"), ("restore", "Restores"), ("revert", "Undone"),
-                                                      ("guard", "Protected"), ("sync", "Sync"), ("database", "digiKam")]
+                                                      ("trashed", "Trashed"), ("renamed", "Renamed"), ("deleted", "Deleted"), ("added", "Added"), ("restore", "Restores"),
+                                                      ("guard", "Protected"), ("sync", "Sync"), ("filerepair", "Repairs")]
     private static let restoreLabels = ["undo": "Undo", "trash": "Restore from trash", "sidecar": "Put the sidecar back",
                                         "deleted": "Bring the photo back", "original": "Put the original file back"]
 
