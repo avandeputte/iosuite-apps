@@ -97,7 +97,8 @@ struct TimeChart: View {
                 } else {
                     LineMark(x: .value("Time", p.t), y: .value("Value", m(p.v)), series: .value("Line", "a\(p.seg)"))
                         .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.8))
-                    if dots {
+                    // a single point draws no line: a dot shows it
+                    if dots || points.count == 1 {
                         PointMark(x: .value("Time", p.t), y: .value("Value", m(p.v))).foregroundStyle(color).symbolSize(16)
                     }
                 }
@@ -135,6 +136,8 @@ struct TimeChart: View {
         .chartLegend(.hidden)
         .chartXSelection(value: $cursor)
         .frame(height: height)
+        // room above the plot for the value of the touched point, which is drawn above it, clear of the title
+        .padding(.top, 18)
     }
 }
 

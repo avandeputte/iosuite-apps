@@ -195,7 +195,7 @@ struct Sparkline: View {
             Chart {
                 ForEach(pts) { p in
                     if bars {
-                        BarMark(x: .value("Day", Double(p.id)), y: .value("Value", p.v), width: .ratio(0.7)).foregroundStyle(color.opacity(0.75))
+                        bar(p)
                     } else {
                         LineMark(x: .value("Day", Double(p.id)), y: .value("Value", p.v)).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.8))
                     }
@@ -213,11 +213,21 @@ struct Sparkline: View {
             .accessibilityHidden(true)
         }
     }
+
+    /// A day's bar, from zero up to its value.
+    private func bar(_ p: SparkPoint) -> some ChartContent {
+        let zero: Double = 0
+        return RectangleMark(xStart: .value("From", p.from), xEnd: .value("To", p.to), yStart: .value("Zero", zero), yEnd: .value("Value", p.v))
+            .foregroundStyle(color.opacity(0.75))
+    }
 }
 
 private struct SparkPoint: Identifiable {
     var id: Int
     var v: Double
+    /// Where its bar begins and ends on the x axis.
+    var from: Double { Double(id) - 0.35 }
+    var to: Double { Double(id) + 0.35 }
 }
 
 /// The share of glucose readings very low, low, in range, high and very high, as one bar.

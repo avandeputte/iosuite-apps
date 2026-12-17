@@ -181,7 +181,7 @@ private struct WorkoutPage: View {
                 ForEach(extra, id: \.0) { e in
                     chart(e.1, e.2, line((series[e.0] ?? []).filter { $0.count >= 2 }.map { ($0[0], $0[1]) }), Color(hex: e.3)) { Fmt.num($0) + " " + e.2 }
                 }
-                Text("Touch a chart to read a value: the charts and the marker on the map move together.").font(.caption).foregroundStyle(.secondary)
+                Text(route.count > 1 ? "Touch a chart to read a value: the charts and the marker on the map move together." : "Touch a chart to read a value; the charts move together.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

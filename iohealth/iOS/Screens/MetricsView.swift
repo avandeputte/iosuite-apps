@@ -243,7 +243,8 @@ private struct MetricsCharts: View {
         let span = ask.b - ask.a
         if span <= 2 * 86400 { return .dateTime.hour() }
         if span <= 120 * 86400 { return .dateTime.month(.abbreviated).day() }
-        return .dateTime.month(.abbreviated).year(.twoDigits)
+        // the whole year: "Feb 26" would read as a day
+        return .dateTime.month(.abbreviated).year()
     }
 
     private func points(_ s: Series, shift: Double = 0) -> [ChartPoint] {
