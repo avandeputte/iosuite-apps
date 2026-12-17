@@ -6,7 +6,10 @@ struct IOHealthApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environmentObject(SyncEngine.shared)
+                .environmentObject(HealthModel.shared)
+                .tint(Palette.brand)
         }
     }
 }
