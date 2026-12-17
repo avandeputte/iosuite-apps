@@ -50,7 +50,7 @@ final class ShareModel: ObservableObject {
 
         do {
             let account = try await IopixClient.shared.account()
-            guard account.canWrite else {
+            guard account.canAdd else {  // the family's library for those who may add to it, their own for everybody else
                 phase = .failed(account.signedIn ? "\(account.name ?? "This account") can look at photos in ioPix but not add them."
                                                  : "Open the ioPix app and sign in first.")
                 return
@@ -64,7 +64,7 @@ final class ShareModel: ObservableObject {
         }
 
         // one at a time: a photo is fetched (from iCloud when needed), sent, and its copy removed before the next
-        var added = 0, already = 0, queued = 0, notAdded: [String] = []
+        var already = 0, queued = 0, notAdded: [String] = []
         let total = providers.count
         for (i, p) in providers.enumerated() {
             if Task.isCancelled { return }
@@ -75,31 +75,19 @@ final class ShareModel: ObservableObject {
             }
             defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
             do {
-                // iopix 1.78 and later: iOS sends it in the background, so the sheet can close right away
-                if let prepared = try await IopixClient.shared.prepareUpload(file: file, name: file.lastPathComponent, folder: BackgroundUploads.outbox) {
-                    switch prepared {
-                    case .alreadyThere: already += 1
-                    case .request(let r, let body):
-                        BackgroundUploads.shared(BackgroundUploads.shareIdentifier).send(r, body: body, tag: file.lastPathComponent)
-                        queued += 1
-                    }
-                    continue
-                }
-                let outcome = try await IopixClient.shared.upload(file: file, name: file.lastPathComponent) { pr in
-                    Task { @MainActor in self.phase = .sending(index: i, total: total, progress: pr) }
-                }
-                switch outcome {
-                case .added: added += 1
+                // iOS sends it in the background, so the sheet can close right away
+                switch try await IopixClient.shared.prepareUpload(file: file, name: file.lastPathComponent, folder: BackgroundUploads.outbox) {
                 case .alreadyThere: already += 1
-                case .skipped(let why): notAdded.append("\(file.lastPathComponent): \(why)")
+                case .request(let r, let body):
+                    BackgroundUploads.shared(BackgroundUploads.shareIdentifier).send(r, body: body, tag: file.lastPathComponent)
+                    queued += 1
                 }
             } catch {
-                phase = .failed(error.localizedDescription + (added > 0 ? " \(Self.count(added)) were sent before that." : ""))
+                phase = .failed(error.localizedDescription + (queued > 0 ? " \(Self.count(queued)) \(queued == 1 ? "was" : "were") on \(queued == 1 ? "its" : "their") way before that." : ""))
                 return
             }
         }
         var lines: [String] = []
-        if added > 0 { lines.append("\(Self.count(added)) sent to ioPix.") }
         if queued > 0 { lines.append("\(Self.count(queued)) on \(queued == 1 ? "its" : "their") way to ioPix. It carries on after you close this; the ioPix app lists it when done.") }
         if already > 0 { lines.append("\(Self.count(already)) \(already == 1 ? "was" : "were") already in ioPix.") }
         lines += notAdded

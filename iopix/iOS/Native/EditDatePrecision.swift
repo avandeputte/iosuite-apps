@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How much of a photo's date is known, as iopix 1.80 keeps it: exact, month and year, year only, or unknown. An
+/// How much of a photo's date is known, as ioPix keeps it: exact, month and year, year only, or unknown. An
 /// approximate date is saved with a placeholder day (1 January, or the 1st of the month) and shown as "1992",
 /// "May 1992" or "Date unknown".
 enum DateKnown: Int, CaseIterable, Identifiable {

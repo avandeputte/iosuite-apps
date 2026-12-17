@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The suggestion pages the web keeps under Tools (iopix 1.94 and later): Place suggestions, Jersey
+/// The suggestion pages the web keeps under Tools: Place suggestions, Jersey
 /// numbers, Clothing matches and Wrongly rotated. Nothing is written until a suggestion is used, and each use is in
 /// the edit log with undo.
 

@@ -14,22 +14,10 @@ extension View {
     func pager(_ start: Binding<PagerStart?>) -> some View { modifier(PagerHost(start: start)) }
 }
 
-/// Moves photos to the trash (restorable from the Trash page).
-private func trashPhotos(_ ids: [Int]) async -> Notice {
-    do {
-        let r = try await ManageAPI.post("api/photos/trash", ["ids": ids])
-        let n = (r["trashed"] as? [Any])?.count ?? 0, failed = (r["failed"] as? [[String: Any]]) ?? []
-        return Notice(text: "\(ManageAPI.plural(n, "photo")) moved to the trash" + (failed.isEmpty ? "." : ", \(failed.count) not: \(failed.first?["error"] as? String ?? "")"),
-                      failed: n == 0)
-    } catch {
-        return Notice(text: error.localizedDescription, failed: true)
-    }
-}
-
 // MARK: - Duplicate files
 
-/// Files with identical content (same fingerprint and size), largest first; editors move the extra copies to the
-/// trash.
+/// Files with identical content (same fingerprint and size), largest first; whoever looks after the library keeps
+/// one copy, and the server moves the others to the trash once it has compared each with it in full.
 struct ManageDuplicatesScreen: View {
     @AppStorage(ManageThumbSize.key) private var thumbSize = "list"
     struct Copy: Identifiable, Hashable { let id: Int, name: String, album: String, path: String, ratio: Double, video: Bool }
@@ -42,7 +30,7 @@ struct ManageDuplicatesScreen: View {
     @State private var loaded = false
     @State private var problem: String?
     @State private var viewer: PagerStart?
-    @State private var trashing: (Group, Copy)?
+    @State private var keeping: (Group, Copy)?
     @State private var notice: Notice?
 
     var body: some View {
@@ -72,8 +60,8 @@ struct ManageDuplicatesScreen: View {
                     }
                     if rights.canWrite {
                         ForEach(g.items) { c in
-                            Button(role: .destructive) { trashing = (g, c) } label: {
-                                Label("Move \(c.album.isEmpty ? c.name : c.album + "/" + c.name) to the trash", systemImage: "trash").font(.footnote)
+                            Button { keeping = (g, c) } label: {
+                                Label("Keep only \(c.album.isEmpty ? c.name : c.album + "/" + c.name)", systemImage: "checkmark.circle").font(.footnote)
                             }
                         }
                     }
@@ -85,30 +73,35 @@ struct ManageDuplicatesScreen: View {
         .task { await rights.load(); await catalog.load(); await load() }
         .refreshable { await load() }
         .pager($viewer)
-        .confirmationDialog("Move this copy to the trash?", isPresented: Binding(get: { trashing != nil }, set: { if !$0 { trashing = nil } }), titleVisibility: .visible) {
-            Button("Move to trash", role: .destructive) {
-                if let (_, c) = trashing { Task { await trash(c) } }
+        .confirmationDialog("Keep only this copy?", isPresented: Binding(get: { keeping != nil }, set: { if !$0 { keeping = nil } }), titleVisibility: .visible) {
+            Button("Move the other copies to the trash", role: .destructive) {
+                if let (g, c) = keeping { Task { await keep(c, of: g) } }
             }
         } message: {
-            let name = trashing.map { (_, c) in c.album.isEmpty ? c.name : c.album + "/" + c.name } ?? ""
-            Text("\(name)\n\nThe other copies stay. It can be restored from the Trash.")
+            let name = keeping.map { (_, c) in c.album.isEmpty ? c.name : c.album + "/" + c.name } ?? ""
+            Text("\(name)\n\nEach other copy is first compared with it in full: only one that is the same file goes to the trash, where it can be restored.")
         }
         .notice($notice)
     }
 
-    /// The copy leaves the list at once (a group with one file left is no longer a duplicate); the server's list
-    /// follows once it has rebuilt its index, a moment later, and is read again then.
-    private func trash(_ c: Copy) async {
+    /// One copy is kept and the server moves the others to the trash, each only after comparing it with the kept one
+    /// byte for byte. The server's list follows once it has rebuilt its index, a moment later, and is read again then.
+    private func keep(_ c: Copy, of g: Group) async {
         let seen = await FacesAPI.indexVersion()
-        let n = await trashPhotos([c.id])
-        notice = n
-        guard !n.failed else { return }
-        let before = groups
-        groups = groups.compactMap { g in
-            let left = g.items.filter { $0.id != c.id }
-            return left.count > 1 ? Group(size: g.size, items: left) : nil
+        let others = g.items.map(\.id).filter { $0 != c.id }
+        do {
+            let r = try await ManageAPI.post("api/duplicates/keep", ["sets": [["keep": c.id, "drop": others]]])
+            let moved = ((r["trashed"] as? [Any])?.count ?? 0) + ((r["gone"] as? [Any])?.count ?? 0)
+            let different = (r["different"] as? [Any])?.count ?? 0, failed = (r["failed"] as? [[String: Any]]) ?? []
+            var text = moved == 1 ? "1 copy moved to the trash." : "\(moved) copies moved to the trash."
+            if different > 0 { text += different == 1 ? " 1 is not the same file after all, and stays." : " \(different) are not the same file after all, and stay." }
+            if let first = failed.first { text += " \(failed.count) could not be moved: \(first["error"] as? String ?? "")" }
+            notice = Notice(text: text, failed: moved == 0)
+            guard moved > 0 else { return }
+        } catch {
+            notice = Notice(text: error.localizedDescription, failed: true)
+            return
         }
-        if let g = before.first(where: { $0.items.contains { $0.id == c.id } }) { wasted = max(0, wasted - g.size) }
         await FacesAPI.awaitReindex(after: seen)
         await load()
         await store.load()
@@ -291,8 +284,6 @@ struct ManageQualityScreen: View {
     }
     /// Photos for a sheet (the location or date editor).
     private struct Picked: Identifiable { let ids: [Int]; var id: String { ids.map(String.init).joined(separator: ",") } }
-    /// The checks whose rows list each photo with its inline fixes (the others show a strip of thumbnails).
-    private static let rowChecks: Set<String> = ["nolocation", "baddate", "wrongfolder"]
     @EnvironmentObject private var store: LibraryStore
     @StateObject private var rights = ManageRights()
     @ObservedObject private var catalog = BulkCatalog.shared

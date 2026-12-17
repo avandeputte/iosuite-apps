@@ -35,7 +35,7 @@ struct PhotoList: Equatable {
     var geo: Set<Int> = []     // positions with a location
     var faces: Set<Int> = []   // positions with a named face
     var durations: [Int: Int] = [:]  // position of a video -> its length in seconds, when known
-    /// Positions whose date is only partly known (iopix 1.80): 1 month and year, 2 year only, 3 unknown.
+    /// Positions whose date is only partly known: 1 month and year, 2 year only, 3 unknown.
     var precision: [Int: Int] = [:]
 
     /// The date of the photo at `i` as far as it is known ("May 1992", "1992", "Date unknown"), nil when its time is
@@ -171,9 +171,21 @@ final class LibraryStore: ObservableObject {
         await load(retries: 3)
     }
 
+    /// The other library is asked for now (the Family / Mine switch): nothing of the one before stays on screen.
+    func startOver() async {
+        folders = []; people = []; years = []; albums = []; places = []; tags = []
+        favorites = 0; favoriteIDs = []
+        summary = LibrarySummary()
+        loaded = false; problem = nil
+        await load()
+    }
+
     private func load(retries: Int) async {
+        let mine = LibraryChoice.asksForMine
         do {
             let meta = try await IopixClient.shared.json("api/meta")
+            let st = try await IopixClient.shared.json("api/state")
+            guard mine == LibraryChoice.asksForMine else { return }  // the library was switched meanwhile: not this answer
             folders = (meta["albums"] as? [[String: Any]] ?? []).compactMap { a in
                 guard let id = (a["id"] as? NSNumber)?.intValue else { return nil }
                 return Folder(id: id, parent: (a["pid"] as? NSNumber)?.intValue, name: a["name"] as? String ?? "",
@@ -192,7 +204,6 @@ final class LibraryStore: ObservableObject {
                 guard y.count == 2, let year = (y[0] as? NSNumber)?.intValue, let n = (y[1] as? NSNumber)?.intValue else { return nil }
                 return (year, n)
             }
-            let st = try await IopixClient.shared.json("api/state")
             albums = (st["albums"] as? [[String: Any]] ?? []).compactMap { a in
                 guard let id = (a["id"] as? NSNumber)?.intValue else { return nil }
                 return Album(id: id, name: a["name"] as? String ?? "", count: (a["n"] as? NSNumber)?.intValue ?? 0,
@@ -218,7 +229,7 @@ final class LibraryStore: ObservableObject {
             }
             needsSignIn = true
             problem = IopixError.needsSignIn.localizedDescription
-            // favorites and albums are the account's own (iopix 1.149): nothing of the last account stays on screen
+            // favorites and albums are the account's own: nothing of the last account stays on screen
             favoriteIDs = []
             favorites = 0
             albums = []
@@ -262,7 +273,6 @@ final class LibraryStore: ObservableObject {
 
     /// Tags that are not people and hold photos. A tag that only groups people (People, People/Van de Putte) is
     /// left out, and so is everything under a top-level tag that is mostly people: those are on the People page.
-    /// The library's own internal tags (names starting with _) too.
     private static func tags(from raw: [[String: Any]]) -> [TagItem] {
         struct Raw { let id: Int, pid: Int?, name: String, person: Bool, n: Int, all: Int, cover: Int? }
         let list = raw.compactMap { t -> Raw? in
@@ -293,7 +303,7 @@ final class LibraryStore: ObservableObject {
         var total: [Int: Int] = [:], persons: [Int: Int] = [:]
         for t in list { let r = root(t); total[r, default: 0] += 1; if t.person { persons[r, default: 0] += 1 } }
         let peopleRoots = Set(total.keys.filter { persons[$0, default: 0] * 2 > total[$0]! })
-        let hidden = Set(list.filter { $0.name.hasPrefix("_") || peopleRoots.contains($0.id) }.map(\.id))
+        let hidden = peopleRoots
         func underHidden(_ t: Raw) -> Bool {
             var p = t.pid, steps = 0
             while let q = p, steps < 50 { if hidden.contains(q) { return true }; p = list.first { $0.id == q }?.pid; steps += 1 }
@@ -319,26 +329,6 @@ final class LibraryStore: ObservableObject {
             favorites = before.count
             return false
         }
-    }
-
-    /// Adds photos to one of your albums, or to a new one when `album` is nil (named `name`). Returns the album.
-    func addToAlbum(_ ids: [Int], album: Int?, name: String? = nil) async throws -> Int {
-        let id: Int
-        if let album {
-            _ = try await Self.post("api/ualbums/\(album)", ["ids": ids, "on": true])
-            id = album
-        } else {
-            let r = try await Self.post("api/ualbums", ["name": name ?? "New album", "ids": ids])
-            id = (r["id"] as? NSNumber)?.intValue ?? 0
-        }
-        if let st = try? await IopixClient.shared.json("api/state") {
-            albums = (st["albums"] as? [[String: Any]] ?? []).compactMap { a in
-                guard let id = (a["id"] as? NSNumber)?.intValue else { return nil }
-                return Album(id: id, name: a["name"] as? String ?? "", count: (a["n"] as? NSNumber)?.intValue ?? 0,
-                             cover: (a["cover"] as? NSNumber)?.intValue)
-            }
-        }
-        return id
     }
 
     private static func post(_ path: String, _ body: [String: Any]) async throws -> [String: Any] {

@@ -68,13 +68,15 @@ struct BulkActionBar: View {
 
     @EnvironmentObject private var store: LibraryStore
     @ObservedObject private var catalog = BulkCatalog.shared
+    @ObservedObject private var lib = LibrarySwitch.shared
+    @ObservedObject private var queue = UploadQueue.shared
     @State private var sheet: BulkSheet?
     @State private var confirmTrash = false
     @State private var sharing: [URL] = []
     @State private var preparing = false
 
     enum BulkSheet: String, Identifiable {
-        case album, tags, edit, location, move, rename, copy, download, gpx, template
+        case album, tags, edit, location, move, rename, copy, download, gpx, template, give
         var id: String { rawValue }
     }
 
@@ -130,6 +132,11 @@ struct BulkActionBar: View {
                 Button(role: .destructive) { Task { await removeFromAlbum() } } label: { Label("Remove from this album", systemImage: "minus.circle") }
             }
             Button { sheet = .download } label: { Label("Download as zip", systemImage: "arrow.down.circle") }
+            if lib.mine && catalog.editing {  // photos of one's own for the family's library
+                Button { sheet = .give } label: {
+                    Label(queue.account?.familyWrite == true ? "Give to the family…" : "Offer to the family…", systemImage: "person.3")
+                }
+            }
             if catalog.editing {
                 Button { sheet = .move } label: { Label("Move to a folder", systemImage: "folder") }
                 Button { sheet = .rename } label: { Label("Rename by date", systemImage: "textformat") }
@@ -178,6 +185,7 @@ struct BulkActionBar: View {
         case .rename: BulkRenameSheet(ids: ids) { done(.changed) }
         case .download: BulkDownloadSheet(query: PhotoQuery([("ids", ids.map(String.init).joined(separator: ","))]),
                                           title: "\(ids.count) selected photos")
+        case .give: GiveSheet(ids: ids) { moved in done(moved.isEmpty ? .changed : .removed(moved)) }
         }
     }
 
@@ -223,11 +231,12 @@ struct BulkActionBar: View {
             }
             BulkToast.shared.show(chosen.count == 1 ? "Photo moved to the trash." : "\(chosen.count.formatted()) photos moved to the trash.", seconds: 9,
                                   action: ("Undo", {
-                guard let s = await result.value, let infos = s["infos"] as? [Any], !infos.isEmpty else {
+                let moved = BulkAPI.ints((await result.value)?["trashed"])
+                guard !moved.isEmpty else {
                     BulkToast.shared.show("Nothing was moved, so there is nothing to put back."); return
                 }
                 do {
-                    try await BulkAPI.post("api/trash/restore", ["infos": infos])
+                    try await BulkAPI.post("api/trash/restore", ["ids": moved])
                     BulkToast.shared.show("Restored.")
                     done(.changed)
                 } catch { BulkToast.shared.show(error.localizedDescription) }

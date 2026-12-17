@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// A year for a photo marked "Date unknown", from how old the named people in it look (iopix 1.82). Nothing is
+/// A year for a photo marked "Date unknown", from how old the named people in it look. Nothing is
 /// saved until a year is used: it is then a year-only date, with undo in the edit log.
 struct DateSuggestion: Identifiable, Hashable {
     struct Who: Hashable { let tag: Int, name: String, age: Int }
     let id: Int, year: Int, lo: Int, hi: Int
     let people: [Who]
-    /// What the year comes from (iopix 1.95): the people's ages, the years they are photographed in, look-alikes, the camera.
+    /// What the year comes from: the people's ages, the years they are photographed in, look-alikes, the camera.
     let clues: [String]
 
     init?(json x: [String: Any]) {
@@ -51,7 +51,7 @@ struct ManageDateSuggestScreen: View {
     @StateObject private var rights = ManageRights()
     @State private var items: [DateSuggestion] = []
     @State private var people: [Person] = []
-    /// The earliest and latest year anything in a folder (subfolders included) can be from (iopix 1.98).
+    /// The earliest and latest year anything in a folder (subfolders included) can be from.
     struct Hint: Identifiable {
         let id: Int, path: String, n: Int, notBefore: Int?, notAfter: Int?
         var detail: String {
@@ -206,7 +206,7 @@ struct ManageDateSuggestScreen: View {
                 return Person(id: t, name: n, birth: (p["birth"] as? NSNumber)?.intValue, entered: (p["entered"] as? Bool) ?? ((p["entered"] as? NSNumber)?.boolValue ?? false),
                               basis: p["basis"] as? String, n: (p["n"] as? NSNumber)?.intValue ?? 0)
             }
-            if let h = try? await ManageAPI.get("api/datehints") {  // shown without, on an older iopix
+            if let h = try? await ManageAPI.get("api/datehints") {  // shown without when they can't be read
                 hints = (h["folders"] as? [[String: Any]] ?? []).compactMap { f in
                     guard let a = (f["album"] as? NSNumber)?.intValue else { return nil }
                     return Hint(id: a, path: f["path"] as? String ?? "", n: (f["n"] as? NSNumber)?.intValue ?? 0,

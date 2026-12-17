@@ -23,8 +23,10 @@ enum MacExtras {
         }
     }
 
-    /// Opens a page of the library ("#/photos?md=10-23") in front.
+    /// Opens a page of the family's library ("#/photos?md=10-23") in front: what the menu bar, the notifications and
+    /// the widget point at is the family's, whatever library the app showed last.
     static func show(_ route: String) {
+        LibrarySwitch.shared.show(mine: false)
         Router.shared.open(route)
         bridge?.activate()
     }
@@ -107,7 +109,7 @@ enum MacPhotoSource {
         switch source {
         case .off: return []
         case .random:
-            let j = try? await client.json("api/random", query: [URLQueryItem(name: "n", value: String(min(max, 60)))])
+            let j = try? await client.familyJSON("api/random", query: [URLQueryItem(name: "n", value: String(min(max, 60)))])
             return (j?["id"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue }
         case .onThisDay:
             let c = Calendar.current.dateComponents([.month, .day], from: Date())
@@ -118,7 +120,7 @@ enum MacPhotoSource {
             guard person > 0 else { return [] }
             q.append(URLQueryItem(name: "tag", value: String(person)))
         }
-        let j = try? await client.json("api/photos", query: q)
+        let j = try? await client.familyJSON("api/photos", query: q)
         let all = (j?["id"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue }
         if all.isEmpty && source == .onThisDay { return await ids(.random, max: max) }  // nothing on this date: random ones
         return Array(all.shuffled().prefix(max))
@@ -126,7 +128,7 @@ enum MacPhotoSource {
 
     /// The photo ids of a list (all of them), for the offline folders.
     static func list(_ query: [URLQueryItem]) async throws -> [Int] {
-        let j = try await IopixClient.shared.json("api/photos", query: query)
+        let j = try await IopixClient.shared.familyJSON("api/photos", query: query)
         return (j["id"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue }
     }
 
@@ -243,7 +245,7 @@ final class MacNotifier: NSObject, UNUserNotificationCenterDelegate {
         guard UserDefaults.standard.string(forKey: "mac.otdNotified") != today,
               Calendar.current.component(.hour, from: Date()) >= 9 else { return }
         let c = Calendar.current.dateComponents([.month, .day], from: Date())
-        guard let j = try? await IopixClient.shared.json("api/photos", query: [URLQueryItem(name: "md", value: String(format: "%02d-%02d", c.month ?? 1, c.day ?? 1))]),
+        guard let j = try? await IopixClient.shared.familyJSON("api/photos", query: [URLQueryItem(name: "md", value: String(format: "%02d-%02d", c.month ?? 1, c.day ?? 1))]),
               let n = (j["count"] as? NSNumber)?.intValue, n > 0 else { return }
         UserDefaults.standard.set(today, forKey: "mac.otdNotified")
         Self.post("otd", title: "On this day", body: n == 1 ? "1 photo from this date in earlier years." : "\(n) photos from this date in earlier years.", open: "otd")

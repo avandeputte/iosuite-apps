@@ -52,6 +52,7 @@ struct AppTabs: View {
 struct SidebarLayout: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var queue: UploadQueue
+    @ObservedObject private var lib = LibrarySwitch.shared
     var showUploads: () -> Void
 
     /// A sidebar row: one of the main tabs, or a page from More.
@@ -88,14 +89,24 @@ struct SidebarLayout: View {
         return rows
     }
 
-    /// Looking after the library: for admins only, in a group of its own under Library.
+    /// Looking after the library, in a group of its own under Library: the family's for admins, and their own for
+    /// everybody (what an admin alone can run, the look for near-duplicates, stays the admins').
     private var management: [Row] {
-        guard queue.account?.isAdmin == true else { return [] }
-        return [Row(title: "Import", symbol: "square.and.arrow.down.on.square", hue: Hue.blue, screen: .importPhotos),
-                Row(title: "Trash", symbol: "trash", hue: Hue.rose, screen: .trash),
-                Row(title: "Near-duplicates", symbol: "square.on.square", hue: Hue.orange, screen: .nearDuplicates),
-                Row(title: "Detected content", symbol: "sparkles", hue: Hue.purple, screen: .detected),
-                Row(title: "History", symbol: "clock.arrow.circlepath", hue: Hue.slate, screen: .history(photo: nil))]
+        let admin = queue.account?.isAdmin == true
+        guard admin || (lib.mine && queue.account?.ownLibrary == true) else { return [] }
+        var rows = [Row(title: "Import", symbol: "square.and.arrow.down.on.square", hue: Hue.blue, screen: .importPhotos),
+                    Row(title: "Trash", symbol: "trash", hue: Hue.rose, screen: .trash)]
+        if admin { rows.append(Row(title: "Near-duplicates", symbol: "square.on.square", hue: Hue.orange, screen: .nearDuplicates)) }
+        rows.append(Row(title: "Detected content", symbol: "sparkles", hue: Hue.purple, screen: .detected))
+        rows.append(Row(title: "History", symbol: "clock.arrow.circlepath", hue: Hue.slate, screen: .history(photo: nil)))
+        return rows
+    }
+
+    /// The Offers page, while it has something to show: photos that wait for this editor's answer in the family's
+    /// library, one's own offers in one's own.
+    private var offers: [Row] {
+        guard let n = queue.account?.offers, n > 0 else { return [] }
+        return [Row(title: lib.mine ? "Offers" : "Offers (\(n.formatted()))", symbol: "tray.and.arrow.down.fill", hue: Hue.green, screen: .offers)]
     }
 
     private var iopix: [Row] {
@@ -108,11 +119,12 @@ struct SidebarLayout: View {
         NavigationSplitView {
             List(selection: selection) {
                 Section {
+                    LibrarySwitchPicker().listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
                     ForEach([AppTab.explore, .photos, .people, .places], id: \.self) { t in
                         Label(t.title, systemImage: t.symbol).tag(Item.tab(t))
                     }
                 }
-                Section("Library") { ForEach(library) { row($0) } }
+                Section("Library") { ForEach(library + offers) { row($0) } }
                 if !management.isEmpty { Section("Library management") { ForEach(management) { row($0) } } }
                 Section("ioPix") {
                     ForEach(iopix) { row($0) }
@@ -197,6 +209,7 @@ struct ScreenView: View {
         case .settings: AdminSettingsScreen()
         case .tools: HomeOnly("Tools") { AdminToolsScreen() }
         case .consistency: HomeOnly("Consistency") { AdminConsistencyScreen() }
+        case .offers: OffersScreen()
         case .map:
             PhotoMap { bbox in Router.shared.morePath.append(.photos(PhotoQuery([("bbox", bbox)]), title: "This area")) }
                 .navigationTitle("Map").navigationBarTitleDisplayMode(.inline).ignoresSafeArea(edges: .bottom)
@@ -205,17 +218,11 @@ struct ScreenView: View {
     }
 }
 
-private extension View {
-    /// On iPad (iOS 18 and later) the tabs can become a sidebar.
-    @ViewBuilder func adaptableSidebar() -> some View {
-        if #available(iOS 18.0, *) { tabViewStyle(.sidebarAdaptable) } else { self }
-    }
-}
-
 /// The rest of the library's pages, the web app's settings, and sending photos.
 struct MoreView: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var queue: UploadQueue
+    @ObservedObject private var lib = LibrarySwitch.shared
     var showUploads: () -> Void
 
     private struct Item: Identifiable {
@@ -224,12 +231,17 @@ struct MoreView: View {
     }
 
     private var library: [Item] {
-        [Item(title: "Favorites", symbol: "heart.fill", hue: Hue.rose, destination: .photos(PhotoQuery([("fav", "1")]), title: "Favorites")),
-         Item(title: "Folders", symbol: "folder.fill", hue: Hue.teal, destination: .folders(parent: nil)),
-         Item(title: "Albums", symbol: "rectangle.stack.fill", hue: Hue.indigo, destination: .albums),
-         Item(title: "Tags", symbol: "tag.fill", hue: Hue.orange, destination: .tags(parent: nil)),
-         Item(title: "Map", symbol: "map.fill", hue: Hue.cyan, destination: .map),
-         Item(title: "Events & trips", symbol: "calendar", hue: Hue.cyan, destination: .events)]
+        var list = [Item(title: "Favorites", symbol: "heart.fill", hue: Hue.rose, destination: .photos(PhotoQuery([("fav", "1")]), title: "Favorites")),
+                    Item(title: "Folders", symbol: "folder.fill", hue: Hue.teal, destination: .folders(parent: nil)),
+                    Item(title: "Albums", symbol: "rectangle.stack.fill", hue: Hue.indigo, destination: .albums),
+                    Item(title: "Tags", symbol: "tag.fill", hue: Hue.orange, destination: .tags(parent: nil)),
+                    Item(title: "Map", symbol: "map.fill", hue: Hue.cyan, destination: .map),
+                    Item(title: "Events & trips", symbol: "calendar", hue: Hue.cyan, destination: .events)]
+        // the Offers page, while it has something to show
+        if let n = queue.account?.offers, n > 0 {
+            list.append(Item(title: lib.mine ? "Offers" : "Offers (\(n.formatted()))", symbol: "tray.and.arrow.down.fill", hue: Hue.green, destination: .offers))
+        }
+        return list
     }
 
     private var iopix: [Item] {
@@ -243,7 +255,10 @@ struct MoreView: View {
     var body: some View {
         NavigationStack(path: $router.morePath) {
             List {
-                Section("Library") { ForEach(library) { row($0) } }
+                if queue.account?.ownLibrary == true || lib.mine {  // Family / Mine, for an account with a library of its own
+                    Section { LibrarySwitchPicker().listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+                }
+                Section(lib.mine ? "My library" : "Library") { ForEach(library) { row($0) } }
                 ManageMoreSection()
                 Section("ioPix") { ForEach(iopix) { row($0) } }
                 Section {

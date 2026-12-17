@@ -9,7 +9,10 @@ Native companions to [iopix](https://github.com/avandeputte/iosuite/tree/main/io
   - a button to pick photos and videos from the camera roll and send them,
   - the same folder choice as the Mac app (Send to iopix › Folder in iopix), used by the share sheet too,
   - optionally, a list of the new photos and videos in the library each time the app is opened, where you pick
-    which ones to send and which to ignore.
+    which ones to send and which to ignore,
+  - **Family and Mine**: every account has a library of its own beside the family's, with a switch at the top of
+    Explore, More and the sidebar. Photos of one's own are given to the family's library (an editor or admin) or
+    offered to it (everybody else; a parent answers on the Offers page), as a copy or as the photo itself.
 - **iopix for Mac**: the iopix web app in its own window (Dock icon, Send Files in the toolbar and the File menu,
   drop photos on the window, downloads go to Downloads), plus a menu bar icon that keeps working with the window
   closed. It
@@ -135,6 +138,10 @@ only runs on your own Mac.
 - If an upload is cut short (iPhone put away, the Mac went to sleep) the photo stays in the queue and is sent
   the next time the app is open. A photo the server refuses is marked failed and kept in the list.
 - A server on the home network may be plain `http://`; the apps try that when `https://` does not answer.
+- Which library uploads go to is part of the folder choice (Folder in iopix › Library): the family's for an
+  account that may add to it, unless it chooses its own; everybody else's uploads go to their own library. The
+  Import page fills the library on screen. The Mac's desktop picture, screen saver folder, widget, Spotlight and
+  notifications, and the Apple TV app, only ever show the family's library.
 
 ## Layout
 

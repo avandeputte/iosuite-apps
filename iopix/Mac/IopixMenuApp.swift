@@ -112,11 +112,7 @@ struct MenuView: View {
 
             dropZone
 
-            if let why = queue.blocked {
-                Text(why).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text("Goes to \(Destination.current.example()) in ioPix").font(.caption).foregroundStyle(.secondary)
-            }
+            Text("Goes to \(Destination.current.example()) in ioPix").font(.caption).foregroundStyle(.secondary)
 
             if let item = queue.current {
                 VStack(alignment: .leading, spacing: 4) {
@@ -159,7 +155,7 @@ struct MenuView: View {
     }
 
     @ViewBuilder private var account: some View {
-        if let a = queue.account, a.canWrite {
+        if let a = queue.account, a.canAdd {
             Text(a.name ?? "Signed in").font(.caption).foregroundStyle(.secondary)
         } else if let a = queue.account, a.signedIn {
             Text("\(a.name ?? "This account") can't add photos").font(.caption).foregroundStyle(.orange)

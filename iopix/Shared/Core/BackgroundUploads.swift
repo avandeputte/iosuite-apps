@@ -2,7 +2,7 @@
 import Foundation
 
 /// Sending that carries on after the app or the share sheet has gone: iOS keeps background uploads going and tells
-/// whichever process is around when they finish. Needs iopix 1.78 or later (one request per photo).
+/// whichever process is around when they finish. Each photo is one request.
 final class BackgroundUploads: NSObject, URLSessionDataDelegate {
     /// The app's own queue.
     static let appIdentifier = "net.iothing.iopix.uploads"
