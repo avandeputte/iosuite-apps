@@ -4,20 +4,19 @@ import PhotosUI
 /// The trash: photos moved there, kept with their sidecars, to restore or delete for good.
 struct ManageTrashScreen: View {
     struct Item: Identifiable, Hashable {
-        let info: String
+        let id: Int  // the photo's number: the trash keeps each photo as the library knows it
         let name: String
         let path: String
         let when: String
         let size: Int
         let exists: Bool
-        var id: String { info }
     }
     @EnvironmentObject private var store: LibraryStore
     @State private var items: [Item] = []
     @State private var bytes = 0
     @State private var loaded = false
     @State private var problem: String?
-    @State private var selected: Set<String> = []
+    @State private var selected: Set<Int> = []
     @State private var confirmDelete = false
     @State private var confirmEmpty = false
     @State private var working = false
@@ -39,13 +38,13 @@ struct ManageTrashScreen: View {
                 }
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(items) { x in
-                        Button { if selected.contains(x.info) { selected.remove(x.info) } else { selected.insert(x.info) } } label: {
+                        Button { if selected.contains(x.id) { selected.remove(x.id) } else { selected.insert(x.id) } } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                RemoteImage(path: "api/trash/thumb?info=" + (x.info.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+                                RemoteImage(path: "api/trash/thumb?id=\(x.id)")
                                     .aspectRatio(1, contentMode: .fill).clipped()
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .overlay(alignment: .topTrailing) {
-                                        Image(systemName: selected.contains(x.info) ? "checkmark.circle.fill" : "circle")
+                                        Image(systemName: selected.contains(x.id) ? "checkmark.circle.fill" : "circle")
                                             .font(.title3).foregroundStyle(.white).shadow(radius: 2).padding(5)
                                     }
                                 Text(x.name).font(.caption2).lineLimit(1)
@@ -63,7 +62,7 @@ struct ManageTrashScreen: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !items.isEmpty {
                     Button(selected.count == items.count ? "Select none" : "Select all") {
-                        selected = selected.count == items.count ? [] : Set(items.map(\.info))
+                        selected = selected.count == items.count ? [] : Set(items.map(\.id))
                     }
                     Menu {
                         Button(role: .destructive) { confirmEmpty = true } label: { Label("Empty the trash…", systemImage: "trash.slash") }
@@ -99,15 +98,15 @@ struct ManageTrashScreen: View {
         do {
             let j = try await ManageAPI.get("api/trash")
             items = (j["items"] as? [[String: Any]] ?? []).compactMap { i in
-                guard let info = i["info"] as? String else { return nil }
-                return Item(info: info, name: i["name"] as? String ?? "", path: i["path"] as? String ?? "", when: i["when"] as? String ?? "",
+                guard let id = (i["id"] as? NSNumber)?.intValue else { return nil }
+                return Item(id: id, name: i["name"] as? String ?? "", path: i["path"] as? String ?? "", when: i["when"] as? String ?? "",
                             size: (i["size"] as? NSNumber)?.intValue ?? 0, exists: i["exists"] as? Bool ?? true)
             }
             bytes = (j["bytes"] as? NSNumber)?.intValue ?? 0
-            selected = selected.intersection(items.map(\.info))
+            selected = selected.intersection(items.map(\.id))
             problem = nil
         } catch IopixError.needsSignIn {
-            problem = "Sign in as an editor to see the trash."
+            problem = "Sign in to see the trash."
         } catch {
             problem = error.localizedDescription
         }
@@ -118,7 +117,7 @@ struct ManageTrashScreen: View {
         working = true
         defer { working = false }
         do {
-            let r = try await ManageAPI.post("api/trash/restore", ["infos": Array(selected)])
+            let r = try await ManageAPI.post("api/trash/restore", ["ids": Array(selected)])
             let ok = (r["restored"] as? [Any])?.count ?? 0, failed = (r["failed"] as? [[String: Any]]) ?? []
             notice = Notice(text: "\(ManageAPI.plural(ok, "photo")) restored" + (failed.isEmpty ? "." : ", \(failed.count) not: \(failed.first?["error"] as? String ?? "")"),
                             failed: ok == 0 && !failed.isEmpty)
@@ -130,11 +129,11 @@ struct ManageTrashScreen: View {
         }
     }
 
-    private func empty(_ infos: [String]?) async {
+    private func empty(_ ids: [Int]?) async {
         working = true
         defer { working = false }
         do {
-            let body: [String: Any] = infos.map { ["infos": $0] } ?? ["all": true]
+            let body: [String: Any] = ids.map { ["ids": $0] } ?? ["all": true]
             let r = try await ManageAPI.post("api/trash/empty", body)
             notice = Notice(text: "\(ManageAPI.plural((r["deleted"] as? NSNumber)?.intValue ?? 0, "item")) deleted for good.")
             selected = []
@@ -171,6 +170,7 @@ struct ManageImportScreen: View {
     struct Layout: Identifiable, Hashable { let key: String, example: String; var id: String { key } }
 
     @EnvironmentObject private var store: LibraryStore
+    @ObservedObject private var lib = LibrarySwitch.shared
     @StateObject private var rights = ManageRights()
     @State private var picked: [PhotosPickerItem] = []
     @State private var token: String?
@@ -203,7 +203,7 @@ struct ManageImportScreen: View {
                 }
                 #endif
             } footer: {
-                Text("Nothing goes into the library until you choose Import. Files are kept aside on the server for two days.")
+                Text("Nothing goes into \(lib.mine ? "your own library" : "the family's library") until you choose Import. Files are kept aside on the server for two days.")
             }
             if let done {
                 Section("Imported") {
@@ -218,7 +218,7 @@ struct ManageImportScreen: View {
                             ForEach(layouts) { Text($0.example).tag($0.key) }
                         }
                     }
-                    if rights.isAdmin && !layouts.isEmpty { Toggle("Remember as the default layout", isOn: $remember) }
+                    if rights.isAdmin && !lib.mine && !layouts.isEmpty { Toggle("Remember as the default layout", isOn: $remember) }
                     Toggle("Import duplicates too", isOn: $importDuplicates)
                 }
                 let new = plan.filter { $0.duplicate == nil && $0.error == nil }.count
@@ -324,7 +324,7 @@ struct ManageImportScreen: View {
         let include = plan.filter { $0.error == nil && ($0.duplicate == nil || importDuplicates) && !skip.contains($0.name) }.map(\.name)
         do {
             let r = try await ManageAPI.post("api/import/\(token)/run", ["layout": layout, "include": include, "duplicates": importDuplicates ? "import" : "skip",
-                                                                          "remember": rights.isAdmin && remember])
+                                                                          "remember": rights.isAdmin && !lib.mine && remember])
             let added = (r["added"] as? [Any])?.count ?? 0
             let skipped = (r["skipped"] as? [[String: Any]] ?? []).map { "\($0["name"] as? String ?? ""): \($0["reason"] as? String ?? "skipped")" }
             done = (added, skipped)

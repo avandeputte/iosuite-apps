@@ -159,7 +159,7 @@ struct MenuView: View {
     }
 
     @ViewBuilder private var account: some View {
-        if let a = queue.account, a.canWrite {
+        if let a = queue.account, a.canAdd {
             Text(a.name ?? "Signed in").font(.caption).foregroundStyle(.secondary)
         } else if let a = queue.account, a.signedIn {
             Text("\(a.name ?? "This account") can't add photos").font(.caption).foregroundStyle(.orange)

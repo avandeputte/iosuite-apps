@@ -139,14 +139,14 @@ struct MacSettingsScreen: View {
     }
 
     private func loadLists() async {
-        if let meta = try? await IopixClient.shared.json("api/meta") {
+        if let meta = try? await IopixClient.shared.familyJSON("api/meta") {
             people = (meta["tags"] as? [[String: Any]] ?? []).compactMap { t in
                 guard (t["person"] as? NSNumber)?.boolValue == true, let id = (t["id"] as? NSNumber)?.intValue,
                       let name = t["name"] as? String, ((t["n"] as? NSNumber)?.intValue ?? 0) > 0 else { return nil }
                 return (id, name)
             }.sorted { $0.name < $1.name }
         }
-        if let st = try? await IopixClient.shared.json("api/state") {
+        if let st = try? await IopixClient.shared.familyJSON("api/state") {
             albums = (st["albums"] as? [[String: Any]] ?? []).compactMap { a in
                 guard let id = (a["id"] as? NSNumber)?.intValue, let n = a["name"] as? String else { return nil }
                 return (id, n)

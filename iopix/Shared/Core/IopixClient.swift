@@ -6,9 +6,15 @@ import CryptoKit
 struct Account: Equatable {
     var name: String?
     var signedIn: Bool
-    var canWrite: Bool
+    var canWrite: Bool  // may change the library on screen: the family's (an editor or admin) or their own (always)
     var isAdmin = false
     var person: Int? = nil  // the person in the library this account is ("Photos of me")
+    var familyWrite = false  // may change the family's library (an editor or admin)
+    var ownLibrary = false  // has a library of their own beside the family's (every account)
+    var offers = 0  // the family's library: photos offered that wait for this editor; their own: the offers they made
+
+    /// May add photos somewhere: to the family's library, or to their own.
+    var canAdd: Bool { familyWrite || ownLibrary }
 }
 
 /// What became of one file sent to iopix.
@@ -60,7 +66,8 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
 
     /// Signed in on the sign-in screen (the credential is saved already): talk to where it answered.
     func signedIn(_ c: DeviceCredential) {
-        credentialLock.lock(); cachedCredential = .some(c); credentialLock.unlock()
+        credentialLock.lock(); cachedCredential = .some(c); knownAccount = nil; credentialLock.unlock()
+        LibraryChoice.mine = false
         AppConfig.serverURL = c.base
         session.configuration.urlCache?.removeAllCachedResponses()
         HomeServer.shared.forget()
@@ -83,7 +90,8 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
 
     private func forget() {
         DeviceCredentialStore(app: AppConfig.deviceApp).forgetPassword()
-        credentialLock.lock(); cachedCredential = .some(nil); credentialLock.unlock()
+        credentialLock.lock(); cachedCredential = .some(nil); knownAccount = nil; credentialLock.unlock()
+        LibraryChoice.mine = false  // whoever signs in next starts in the family's library
         // saved answers belong to whoever was signed in (favorites, albums): another account starts afresh
         session.configuration.urlCache?.removeAllCachedResponses()
         DispatchQueue.main.async { NotificationCenter.default.post(name: .iopixSignedOut, object: nil) }
@@ -153,6 +161,8 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         if let host = base.host, let scheme = base.scheme {
             r.setValue("\(scheme)://\(host)\(base.port.map { ":\($0)" } ?? "")/", forHTTPHeaderField: "Referer")
         }
+        // the person's own library, when that is the one on screen (or the one this work is for): LibraryChoice
+        if LibraryChoice.asksForMine, credential != nil { r.setValue("mine", forHTTPHeaderField: "X-Library") }
         credential?.authorize(&r)
         return r
     }
@@ -233,11 +243,35 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
             throw IopixError.needsSignIn
         }
         let user = j["user"] as? [String: Any]
-        return Account(name: user?["name"] as? String,
-                       signedIn: j["signedIn"] as? Bool ?? false,
-                       canWrite: j["canWrite"] as? Bool ?? false,
-                       isAdmin: j["isAdmin"] as? Bool ?? false,
-                       person: (user?["person"] as? NSNumber)?.intValue)
+        let family = j["canWrite"] as? Bool ?? false
+        // what ioPix adds: whether this account has a library of its own, and the offers on the Offers page
+        let status = try? await json("api/status")
+        let own = status?["ownLibrary"] as? Bool ?? false
+        let account = Account(name: user?["name"] as? String,
+                              signedIn: j["signedIn"] as? Bool ?? false,
+                              canWrite: LibraryChoice.asksForMine ? own : family,
+                              isAdmin: j["isAdmin"] as? Bool ?? false,
+                              person: (user?["person"] as? NSNumber)?.intValue,
+                              familyWrite: family, ownLibrary: own,
+                              offers: (status?["offers"] as? NSNumber)?.intValue ?? 0)
+        known = account
+        return account
+    }
+
+    /// The account as the server last described it (nil before the first answer, and after signing out).
+    private(set) var known: Account? {
+        get { credentialLock.lock(); defer { credentialLock.unlock() }; return knownAccount }
+        set { credentialLock.lock(); knownAccount = newValue; credentialLock.unlock() }
+    }
+    private var knownAccount: Account?
+
+    /// Whether uploads with this destination go to the person's own library: as the destination says, and when it
+    /// does not say, to the family's library for those who may add to it and to their own for everybody else.
+    func sendsToOwnLibrary(_ destination: Destination) -> Bool {
+        guard let a = known else { return destination.own ?? false }
+        if !a.ownLibrary { return false }
+        if !a.familyWrite { return true }
+        return destination.own ?? false
     }
 
     /// Any JSON endpoint, as a dictionary.
@@ -252,6 +286,12 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
         }
         let (data, resp) = try await session.data(for: r)
         return try check(data, resp)
+    }
+
+    /// The same from the family's library, whatever library the app shows: for what never shows a person's own
+    /// photos (the Mac's desktop pictures and widget, Spotlight).
+    func familyJSON(_ path: String, query: [URLQueryItem] = []) async throws -> [String: Any] {
+        try await LibraryChoice.$forced.withValue(false) { try await json(path, query: query) }
     }
 
     /// The folder layouts the server offers, and whether it takes folder patterns of your own.
@@ -323,6 +363,12 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
     }
 
     func upload(file: URL, name: String, to destination: Destination = .current, progress: @escaping (Double) -> Void) async throws -> UploadOutcome {
+        try await LibraryChoice.$forced.withValue(sendsToOwnLibrary(destination)) {
+            try await uploadNow(file: file, name: name, to: destination, progress: progress)
+        }
+    }
+
+    private func uploadNow(file: URL, name: String, to destination: Destination, progress: @escaping (Double) -> Void) async throws -> UploadOutcome {
         if destination.needsPatterns {
             if patternSupport != true { _ = try await layouts() }
             // an older server would ignore the pattern and use its own layout: better not to send than to misfile
@@ -375,6 +421,12 @@ final class IopixClient: NSObject, URLSessionTaskDelegate {
     /// For iopix 1.78 and later (nil on an older server): checks whether the library already has the file, else
     /// writes the one-request upload body into `folder` (a place that outlives this process, for background sending).
     func prepareUpload(file: URL, name: String, to destination: Destination = .current, folder: URL) async throws -> PreparedUpload? {
+        try await LibraryChoice.$forced.withValue(sendsToOwnLibrary(destination)) {
+            try await prepareNow(file: file, name: name, to: destination, folder: folder)
+        }
+    }
+
+    private func prepareNow(file: URL, name: String, to destination: Destination, folder: URL) async throws -> PreparedUpload? {
         if destination.needsPatterns {
             if patternSupport != true { _ = try await layouts() }
             guard patternSupport == true else { throw IopixError.needsServerUpdate }

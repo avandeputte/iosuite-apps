@@ -50,7 +50,7 @@ final class ShareModel: ObservableObject {
 
         do {
             let account = try await IopixClient.shared.account()
-            guard account.canWrite else {
+            guard account.canAdd else {  // the family's library for those who may add to it, their own for everybody else
                 phase = .failed(account.signedIn ? "\(account.name ?? "This account") can look at photos in ioPix but not add them."
                                                  : "Open the ioPix app and sign in first.")
                 return

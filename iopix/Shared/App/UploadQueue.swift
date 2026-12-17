@@ -60,7 +60,7 @@ final class UploadQueue: ObservableObject {
     var finished: [UploadItem] { items.filter { [.done, .duplicate, .failed].contains($0.state) }.reversed() }
     /// New photos from the library that wait for a decision.
     var reviewing: [UploadItem] { items.filter { $0.state == .review } }
-    var canSend: Bool { account?.canWrite == true }
+    var canSend: Bool { account?.canAdd == true }  // to the family's library, or to their own (Destination)
 
     init() {
         try? FileManager.default.createDirectory(at: filesFolder, withIntermediateDirectories: true)
@@ -183,7 +183,7 @@ final class UploadQueue: ObservableObject {
     private func refreshAccount(retries: Int) async {
         do {
             account = try await IopixClient.shared.account()
-            needsSignIn = !(account?.canWrite ?? false)
+            needsSignIn = !(account?.canAdd ?? false)
             offline = false
         } catch IopixError.needsSignIn {
             if IopixClient.shared.settling, retries > 0 {  // a network change still settling: ask again before believing it

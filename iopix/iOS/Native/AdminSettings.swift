@@ -361,50 +361,109 @@ struct AdminLibraryScreen: View {
     @ObservedObject var model: AdminModel
     @StateObject private var notice = AdminNotice()
     @State private var roots: [[String: Any]] = []
-    @State private var rootEdits: [String: String] = [:]
+    @State private var rootEdits: [Int: String] = [:]  // a library folder's path as typed, by the folder's number
+    @State private var newRoot = ""
+    @State private var own: [[String: Any]] = []  // people's own libraries
+    @State private var ownEdits: [Int: String] = [:]
+    @State private var ownHome = ""
     @State private var viewer: [String: Any] = [:]
     @State private var vResult: String?
 
     var body: some View {
         Form {
             Section { Text(intro).font(.footnote).foregroundStyle(.secondary) }
-            albumRoots
+            libraryFolders
+            ownLibraries
             viewerDatabase
             fileScanner
         }
         .navigationTitle("Library")
         .task {
             await loadRoots()
+            await loadOwn()
             await loadViewer()
         }
         .adminNotice(notice)
     }
 
-    private var albumRoots: some View {
+    /// The folders on the server the family's library holds its photos in.
+    private var libraryFolders: some View {
         Section {
             ForEach(Array(roots.enumerated()), id: \.offset) { _, r in
-                let key = r.str("recordedPath") ?? ""
+                let id = r.int("id") ?? 0, path = r.str("path") ?? ""
                 VStack(alignment: .leading, spacing: 6) {
                     Text(r.str("label") ?? "Library folder").font(.body.weight(.medium))
-                    Text("Recorded as \(key)").font(.caption).foregroundStyle(.secondary)
-                    TextField(r.str("localPath") ?? "", text: Binding(get: { rootEdits[key] ?? "" }, set: { rootEdits[key] = $0 }))
+                    TextField(path, text: Binding(get: { rootEdits[id] ?? path }, set: { rootEdits[id] = $0 }))
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    Text(r.bool("exists") ? "Found: \(r.str("localPath") ?? "") (\((r.int("sample") ?? 0) >= 2000 ? "2,000+" : AdminFormat.n(r.int("sample"))) files)" : "Not found: \(r.str("localPath") ?? "")")
+                    Text(r.bool("exists") ? "Found (\((r.int("sample") ?? 0) >= 2000 ? "2,000+" : AdminFormat.n(r.int("sample"))) files)" : "Not found on the server")
                         .font(.caption).foregroundStyle(r.bool("exists") ? Color.secondary : Color.orange)
+                    let typed = (rootEdits[id] ?? path).trimmingCharacters(in: .whitespaces)
+                    if !typed.isEmpty && typed != path {
+                        Button("Save") {
+                            Task {
+                                await notice.run("Saved; the index is rebuilding.") {
+                                    try await AdminAPI.post("api/roots/\(id)", ["path": typed])
+                                    await loadRoots()
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            Button("Check") { Task { await loadRoots() } }
-            Button("Save library folders") {
-                Task {
-                    await notice.run("Library folders saved; the index is rebuilding.") {
-                        try await AdminAPI.post("api/settings", ["album_roots": rootEdits.mapValues { $0.trimmingCharacters(in: .whitespaces) }])
-                        try? await Task.sleep(nanoseconds: 2_500_000_000)
-                        await loadRoots()
+                .swipeActions(edge: .trailing) {
+                    if roots.count > 1 {
+                        Button("Remove") {
+                            Task { await notice.run("Removed from the list. Nothing on the server was deleted.") { try await AdminAPI.delete("api/roots/\(id)"); await loadRoots() } }
+                        }.tint(Hue.rose)
                     }
                 }
             }
+            HStack {
+                TextField("Another folder on the server", text: $newRoot).autocorrectionDisabled().textInputAutocapitalization(.never)
+                Button("Add") {
+                    let path = newRoot.trimmingCharacters(in: .whitespaces)
+                    Task {
+                        await notice.run("Added; the file scanner reads what is in it.") {
+                            try await AdminAPI.post("api/roots", ["path": path])
+                            newRoot = ""
+                            await loadRoots()
+                        }
+                    }
+                }
+                .disabled(newRoot.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
         } header: { Text("Library folders") } footer: {
-            Text("Where each of the library's folders is on the server. Leave a field empty for the default; enter a path when the folder is mounted elsewhere, e.g. /photos in a container. Changing it rebuilds the index.")
+            Text("The folders on the server the family's library holds its photos in. Change a path when a folder was moved or is mounted elsewhere, e.g. /photos in a container. Swipe a folder that holds no photos to take it off the list.")
+        }
+    }
+
+    /// Everyone's own library: whose, how much it holds and where it is. Nothing about the photos themselves.
+    @ViewBuilder private var ownLibraries: some View {
+        if !own.isEmpty {
+            Section {
+                ForEach(Array(own.enumerated()), id: \.offset) { _, l in
+                    let owner = l.int("owner") ?? 0, path = l.str("path") ?? ""
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(l.str("name") ?? "An account that was removed").font(.body.weight(.medium))
+                        Text("\(AdminFormat.plural(l.int("photos") ?? 0, "photo")) · \(AdminFormat.bytes(l.dbl("bytes")))" + (l.bool("exists") ? "" : " · folder not found"))
+                            .font(.caption).foregroundStyle(l.bool("exists") ? Color.secondary : Color.orange)
+                        TextField(path, text: Binding(get: { ownEdits[owner] ?? path }, set: { ownEdits[owner] = $0 }))
+                            .autocorrectionDisabled().textInputAutocapitalization(.never)
+                        let typed = (ownEdits[owner] ?? path).trimmingCharacters(in: .whitespaces)
+                        if !typed.isEmpty && typed != path {
+                            Button("Save") {
+                                Task { await notice.run("Saved; the file scanner reads what is there.") { try await AdminAPI.post("api/libraries/\(owner)", ["path": typed]); await loadOwn() } }
+                            }
+                        }
+                        if !l.bool("account") {
+                            Button("Remove from \(model.appName)", role: .destructive) {
+                                Task { await notice.run("Removed. Its files are still on the server, in \(path).") { try await AdminAPI.delete("api/libraries/\(owner)"); await loadOwn() } }
+                            }
+                        }
+                    }
+                }
+            } header: { Text("People's own libraries") } footer: {
+                Text("Each account's own library is a folder of its own, apart from the family's. Only its owner sees the photos; this list shows how much each holds and where it is. Point one at another folder after moving it there on the server. A new library starts as a folder in \(ownHome).")
+            }
         }
     }
 
@@ -472,7 +531,14 @@ struct AdminLibraryScreen: View {
     private func loadRoots() async {
         guard let r = try? await AdminAPI.get("api/roots") else { return }
         roots = r.list("roots")
-        rootEdits = Dictionary(roots.map { ($0.str("recordedPath") ?? "", $0.bool("overridden") ? ($0.str("localPath") ?? "") : "") }, uniquingKeysWith: { a, _ in a })
+        rootEdits = [:]
+    }
+
+    private func loadOwn() async {
+        guard let r = try? await AdminAPI.get("api/libraries") else { return }
+        own = r.list("libraries")
+        ownHome = r.str("home") ?? ""
+        ownEdits = [:]
     }
 
     private func loadViewer() async {
@@ -618,6 +684,19 @@ struct AdminAISettingsScreen: View {
                 Text(queue.str("running").map { "Running: \(jobLabel($0))" } ?? "Idle").font(.footnote).foregroundStyle(.secondary)
             } header: { Text("Background work") } footer: {
                 Text("Jobs run one at a time, in a fixed order, so \(model.appName) and other apps stay responsive. Each job may use up to this many of the server's \(queue.int("cores").map(String.init) ?? "?") cores.")
+            }
+            if let faces = analysis.list("jobs").first(where: { $0.str("key") == "facedetect" }) {
+                Section {
+                    Toggle("Find faces in new photos", isOn: Binding(get: { faces.bool("auto") }, set: { on in
+                        Task {
+                            await notice.run(on ? "Faces in new photos are found by themselves." : "Faces are looked for only when you ask.") {
+                                try await AdminAPI.post("api/settings", ["auto_faces": on]); await load()
+                            }
+                        }
+                    }))
+                } header: { Text("Faces") } footer: {
+                    Text("On: \(model.appName) looks for faces in new photos by itself and suggests likely names. Off: only when the job is run under Analysis and models.")
+                }
             }
             let models = analysis.list("models")
             let active = models.first { $0.bool("active") }

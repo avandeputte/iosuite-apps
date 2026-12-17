@@ -43,8 +43,10 @@ struct PhotoPager: View {
     @State private var tappedFace: PhotoDetail.Face?   // a face box clicked on the picture: its menu
     @State private var naming: PhotoDetail.Face?       // "Who is this?" for that face
     @State private var album = false
+    @State private var giving = false  // this photo of one's own for the family's library
     @State private var confirmTrash = false
     @State private var toast: String?
+    @ObservedObject private var lib = LibrarySwitch.shared
     @FocusState private var focused: Bool
 
     init(start: PagerStart) {
@@ -145,6 +147,9 @@ struct PhotoPager: View {
         .fullScreenCover(isPresented: $faces) {
             EditFacesView(photo: current) { reloadKey += 1 }
         }
+        .sheet(isPresented: $giving) {
+            GiveSheet(ids: [current]) { moved in if !moved.isEmpty { handle(.removed) } }
+        }
         .hidesMacToolbar()
         .task { await rights.refresh() }
         // the web app's keys, for a Mac or an iPad with a keyboard
@@ -230,6 +235,11 @@ struct PhotoPager: View {
                     }
                 }
                 Button { album = true } label: { Label("Add to album…", systemImage: "rectangle.stack.badge.plus") }
+                if lib.mine && rights.canWrite {
+                    Button { giving = true } label: {
+                        Label(UploadQueue.shared.account?.familyWrite == true ? "Give to the family…" : "Offer to the family…", systemImage: "person.3")
+                    }
+                }
                 if rights.canWrite {
                     Button(role: .destructive) { confirmTrash = true } label: { Label("Move to Trash", systemImage: "trash") }
                 }

@@ -154,6 +154,7 @@ struct ExploreView: View {
     @EnvironmentObject private var queue: UploadQueue
     @Environment(\.horizontalSizeClass) private var width
     @StateObject private var model = ExploreModel()
+    @ObservedObject private var lib = LibrarySwitch.shared
     @AppStorage("explore.size") private var size = "m"
     @State private var viewer: PagerStart?
     @State private var signingIn = false
@@ -177,13 +178,20 @@ struct ExploreView: View {
                     unreachable(problem)
                 } else if !store.loaded {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
+                } else if lib.mine && store.summary.total == 0 {
+                    // a library of one's own with nothing in it yet
+                    VStack(spacing: 0) {
+                        LibrarySwitchPicker().frame(maxWidth: 420).padding(.horizontal, 16)
+                        EmptyOwnLibrary { Router.shared.open("#/import") }  // Import fills the library on screen
+                    }
+                    .frame(maxWidth: .infinity)
                 } else {
                     content
                 }
             }
             .background(alignment: .top) { wash }
             .hardTopEdge()
-            .navigationTitle("Explore")
+            .navigationTitle(lib.mine ? "My library" : "Explore")
             .globalSearch()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { sizePicker }
@@ -223,6 +231,7 @@ struct ExploreView: View {
     @ViewBuilder private var content: some View {
         let s = store.summary
         VStack(alignment: .leading, spacing: 28) {
+            LibrarySwitchPicker().frame(maxWidth: 420)  // Family / Mine, for an account with a library of its own
             if let h = hero { banner(h) }
             stats(s)
             if !model.today.ids.isEmpty {

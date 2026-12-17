@@ -114,7 +114,7 @@ final class HomeServer: ObservableObject {
     }
 
     private static let homeAreas: Set<String> = [
-        "backup", "database", "roots", "scan", "settings",
+        "backup", "database", "roots", "libraries", "scan", "settings",
         "analysis", "models", "filecheck", "consistency", "quality", "duplicates", "neardups",
         "placesuggest", "gpx", "datehints", "datesuggest", "clothing", "jerseys", "badges", "geocode", "maps",
     ]

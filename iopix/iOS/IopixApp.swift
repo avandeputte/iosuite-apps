@@ -73,6 +73,7 @@ struct RootView: View {
     @EnvironmentObject private var launch: LaunchState
     @StateObject private var store = LibraryStore()
     @StateObject private var router = Router.shared
+    @ObservedObject private var lib = LibrarySwitch.shared
     @State private var showUploads = false
     @State private var server = AppConfig.serverURL
 
@@ -97,11 +98,24 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .iopixSignedOut)) { _ in
             launch.hasServer = false  // the sign-in comes back, with the address and name filled in
+            lib.follow()  // whoever signs in next starts in the family's library
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .iopixSignedIn)) { _ in lib.follow() }
+        // the other library (the Family / Mine switch): everything read from the one before is read again
+        .onChange(of: lib.turn) { _, _ in
+            Task {
+                await store.startOver()
+                await queue.refreshAccount()
+                await EditRights.shared.libraryChanged()
+                await EditCatalog.shared.libraryChanged()
+                await BulkCatalog.shared.load(force: true)
+            }
         }
     }
 
     private var library: some View {
         AppTabs { showUploads = true }
+            .id(lib.turn)  // the pages are built anew for the other library, as the web app reloads its page
             .environmentObject(store)
             .environmentObject(router)
             .onReceive(NotificationCenter.default.publisher(for: .iopixBecameActive)) { _ in
@@ -125,6 +139,7 @@ struct RootView: View {
             // iopix-native://photo/<id> (the widget), ://review, ://today
             .onOpenURL { url in
                 guard url.scheme == "iopix-native" else { return }
+                lib.show(mine: false)  // the widget's photos are the family's
                 switch url.host {
                 case "photo": if let id = Int(url.lastPathComponent) { router.open("#/photos?ids=\(id)") }
                 case "review": showUploads = true
@@ -136,7 +151,10 @@ struct RootView: View {
             }
             // a Spotlight result: its id is the page of the library to open
             .onContinueUserActivity(CSSearchableItemActionType) { a in
-                if let route = a.userInfo?[CSSearchableItemActivityIdentifier] as? String { router.open(route) }
+                if let route = a.userInfo?[CSSearchableItemActivityIdentifier] as? String {
+                    lib.show(mine: false)  // Spotlight lists the family's library
+                    router.open(route)
+                }
             }
             .sheet(isPresented: $signingIn) { SignInView { showUploads = true }.environmentObject(queue) }
             // photos dragged in from Photos or Files (iPad side by side) go to the queue
@@ -264,7 +282,7 @@ struct UploadsView: View {
     }
 
     @ViewBuilder private var accountRow: some View {
-        if let a = queue.account, a.canWrite {
+        if let a = queue.account, a.canAdd {
             Label("Signed in as \(a.name ?? "you")", systemImage: "person.crop.circle.badge.checkmark")
         } else if let a = queue.account, a.signedIn {
             Label("\(a.name ?? "This account") can look at photos but not add them.", systemImage: "person.crop.circle.badge.exclamationmark")

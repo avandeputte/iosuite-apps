@@ -13,6 +13,9 @@ struct Destination: Codable, Equatable {
     var layout = "year-yearmonth"
     var pattern = "{yyyy}/{yyyy}{mm}"
     var folder = "Upload"
+    /// Which library: true the person's own, false the family's; nil (never chosen) the family's for those who may
+    /// add to it and their own for everybody else (IopixClient.sendsToOwnLibrary).
+    var own: Bool? = nil
 
     static var current: Destination {
         get {

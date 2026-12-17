@@ -68,6 +68,7 @@ enum Screen: Hashable {
     case history(photo: Int?)
     case faces(String)
     case settings, tools, consistency
+    case offers
 }
 
 /// Which tab is showing, and the screens opened in each.
@@ -150,6 +151,9 @@ final class Router: ObservableObject {
             tab = .more
         case "events":
             morePath = [.events]
+            tab = .more
+        case "offers":
+            morePath = [.offers]
             tab = .more
         case "trash", "import", "duplicates", "neardups", "detected", "quality", "history",
              "settings", "tools", "consistency", "datesuggest", "placesuggest", "jerseys", "clothing", "rotation", "damaged":

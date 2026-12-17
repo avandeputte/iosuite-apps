@@ -12,6 +12,7 @@ final class TagTree: ObservableObject {
         let n: Int
         let nAll: Int
         let cover: Int?
+        var own = false  // a tag or person of one's own, which nobody else sees (in a library of one's own)
     }
     @Published var nodes: [Node] = []
     @Published var loaded = false
@@ -25,18 +26,14 @@ final class TagTree: ObservableObject {
                 return Node(id: id, pid: (t["pid"] as? NSNumber)?.intValue, name: (t["name"] as? String ?? "").trimmingCharacters(in: .whitespaces),
                             full: t["full"] as? String ?? "", person: (t["person"] as? NSNumber)?.boolValue ?? false,
                             n: (t["n"] as? NSNumber)?.intValue ?? 0, nAll: (t["nAll"] as? NSNumber)?.intValue ?? 0,
-                            cover: (t["cover"] as? NSNumber)?.intValue)
+                            cover: (t["cover"] as? NSNumber)?.intValue, own: (t["own"] as? NSNumber)?.boolValue ?? false)
             }
-            .filter { !Self.isFaceBucket($0) && !$0.name.hasPrefix("_") }
             problem = nil
         } catch {
             problem = error.localizedDescription
         }
         loaded = true
     }
-
-    /// The library's own face buckets under People: not tags to manage.
-    static func isFaceBucket(_ t: Node) -> Bool { ["Unknown", "Ignored", "Unconfirmed"].contains(t.name) && t.full.hasPrefix("People/") }
 
     func children(of parent: Int?) -> [Node] {
         let ids = Set(nodes.map(\.id))
@@ -69,6 +66,7 @@ struct ManageTagsScreen: View {
     @StateObject private var ownTree = TagTree()
     @EnvironmentObject private var store: LibraryStore
     @StateObject private var rights = ManageRights()
+    @ObservedObject private var lib = LibrarySwitch.shared
     @State private var adding = false
     @State private var addName = ""
     @State private var renaming: TagTree.Node?
@@ -108,17 +106,18 @@ struct ManageTagsScreen: View {
                         ManageTagsScreen(parent: tag.id, tree: t)
                     }
                 } label: {
-                    ThumbRow(cover: tag.cover, title: tag.name, sub: (search.isEmpty ? "" : tag.full + " · ") + (tag.nAll == 0 ? "No photos" : tag.nAll.formatted()),
+                    ThumbRow(cover: tag.cover, title: tag.name,
+                             sub: (search.isEmpty ? "" : tag.full + " · ") + (tag.nAll == 0 ? "No photos" : tag.nAll.formatted()) + (tag.own ? " · only yours" : ""),
                              symbol: tag.person ? "person" : "tag")
                 }
                 .swipeActions(edge: .trailing) {
-                    if rights.canWrite {
+                    if canChange(tag) {
                         if !tag.person { Button("Delete", role: .destructive) { deleting = tag } }
                         Button("Rename") { renameText = tag.name; renaming = tag }.tint(Hue.blue)
                         Button("Move") { moving = tag }.tint(Hue.indigo)
                     }
                 }
-                .contextMenu { if rights.canWrite { menu(tag) } }
+                .contextMenu { if canChange(tag) { menu(tag) } }
             }
             if t.loaded && subs.isEmpty && here == nil {
                 Text(search.isEmpty ? "No tags yet." : "No tag called “\(search)”.").foregroundStyle(.secondary)
@@ -168,6 +167,10 @@ struct ManageTagsScreen: View {
         } message: { Text("The tag comes off \(ManageAPI.plural(deleting?.nAll ?? 0, "photo")), tags inside it too. The photos stay.") }
         .notice($notice)
     }
+
+    /// In the family's library, whoever may change it changes its tags. In a library of one's own, only the tags and
+    /// people of one's own: the family's are changed in the family's library.
+    private func canChange(_ tag: TagTree.Node) -> Bool { rights.canWrite && (!lib.mine || tag.own) }
 
     @ViewBuilder private func menu(_ tag: TagTree.Node) -> some View {
         Button { renameText = tag.name; renaming = tag } label: { Label("Rename…", systemImage: "pencil") }

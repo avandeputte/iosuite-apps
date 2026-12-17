@@ -167,7 +167,7 @@ final class EditCatalog: ObservableObject {
         let id: Int, name: String, full: String, parent: Int?, count: Int
     }
 
-    @Published private(set) var tags: [Entry] = []      // keywords, not people, not the library's own (_) tags
+    @Published private(set) var tags: [Entry] = []      // keywords, not people
     @Published private(set) var people: [Entry] = []    // person tags
     @Published private(set) var folders: [Entry] = []   // full = the folder's path
     @Published private(set) var recent: [Int] = []
@@ -186,7 +186,7 @@ final class EditCatalog: ObservableObject {
             let e = Entry(id: id, name: name, full: full, parent: (x["pid"] as? NSNumber)?.intValue, count: (x["nAll"] as? NSNumber)?.intValue ?? 0)
             if full == "People" { peopleRoot = id }
             if ((x["person"] as? NSNumber)?.intValue ?? 0) != 0 { p.append(e) }
-            else if !full.split(separator: "/").contains(where: { $0.hasPrefix("_") }) { t.append(e) }
+            else { t.append(e) }
         }
         tags = t.sorted { $0.full.localizedStandardCompare($1.full) == .orderedAscending }
         people = p.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
@@ -209,6 +209,13 @@ final class EditCatalog: ObservableObject {
         }
     }
 
+    /// The app shows the other library now (the Family / Mine switch): its tags, people and folders are read anew.
+    func libraryChanged() async {
+        loaded = false
+        tags = []; people = []; folders = []; recent = []; peopleRoot = nil
+        await load()
+    }
+
     func noteRecent(_ ids: [Int]) async {
         guard !ids.isEmpty, let r = try? await EditAPI.post("api/tags/recent", ["ids": ids]) else { return }
         recent = (r["recent"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue }
@@ -218,7 +225,8 @@ final class EditCatalog: ObservableObject {
     func person(_ id: Int) -> Entry? { people.first { $0.id == id } }
 }
 
-/// Whether the signed-in account may change things (an editor or admin), asked once and kept.
+/// Whether the signed-in account may change the library on screen (the family's: an editor or admin; their own:
+/// always), asked once and kept.
 @MainActor
 final class EditRights: ObservableObject {
     static let shared = EditRights()
@@ -232,6 +240,13 @@ final class EditRights: ObservableObject {
         asked = Date()
         canWrite = acc.signedIn && acc.canWrite
         isAdmin = acc.isAdmin
+    }
+
+    /// The app shows the other library now (the Family / Mine switch): who may change that one is asked anew.
+    func libraryChanged() async {
+        asked = nil
+        canWrite = false
+        await refresh()
     }
 }
 

@@ -171,9 +171,21 @@ final class LibraryStore: ObservableObject {
         await load(retries: 3)
     }
 
+    /// The other library is asked for now (the Family / Mine switch): nothing of the one before stays on screen.
+    func startOver() async {
+        folders = []; people = []; years = []; albums = []; places = []; tags = []
+        favorites = 0; favoriteIDs = []
+        summary = LibrarySummary()
+        loaded = false; problem = nil
+        await load()
+    }
+
     private func load(retries: Int) async {
+        let mine = LibraryChoice.asksForMine
         do {
             let meta = try await IopixClient.shared.json("api/meta")
+            let st = try await IopixClient.shared.json("api/state")
+            guard mine == LibraryChoice.asksForMine else { return }  // the library was switched meanwhile: not this answer
             folders = (meta["albums"] as? [[String: Any]] ?? []).compactMap { a in
                 guard let id = (a["id"] as? NSNumber)?.intValue else { return nil }
                 return Folder(id: id, parent: (a["pid"] as? NSNumber)?.intValue, name: a["name"] as? String ?? "",
@@ -192,7 +204,6 @@ final class LibraryStore: ObservableObject {
                 guard y.count == 2, let year = (y[0] as? NSNumber)?.intValue, let n = (y[1] as? NSNumber)?.intValue else { return nil }
                 return (year, n)
             }
-            let st = try await IopixClient.shared.json("api/state")
             albums = (st["albums"] as? [[String: Any]] ?? []).compactMap { a in
                 guard let id = (a["id"] as? NSNumber)?.intValue else { return nil }
                 return Album(id: id, name: a["name"] as? String ?? "", count: (a["n"] as? NSNumber)?.intValue ?? 0,
@@ -262,7 +273,6 @@ final class LibraryStore: ObservableObject {
 
     /// Tags that are not people and hold photos. A tag that only groups people (People, People/Van de Putte) is
     /// left out, and so is everything under a top-level tag that is mostly people: those are on the People page.
-    /// The library's own internal tags (names starting with _) too.
     private static func tags(from raw: [[String: Any]]) -> [TagItem] {
         struct Raw { let id: Int, pid: Int?, name: String, person: Bool, n: Int, all: Int, cover: Int? }
         let list = raw.compactMap { t -> Raw? in
@@ -293,7 +303,7 @@ final class LibraryStore: ObservableObject {
         var total: [Int: Int] = [:], persons: [Int: Int] = [:]
         for t in list { let r = root(t); total[r, default: 0] += 1; if t.person { persons[r, default: 0] += 1 } }
         let peopleRoots = Set(total.keys.filter { persons[$0, default: 0] * 2 > total[$0]! })
-        let hidden = Set(list.filter { $0.name.hasPrefix("_") || peopleRoots.contains($0.id) }.map(\.id))
+        let hidden = peopleRoots
         func underHidden(_ t: Raw) -> Bool {
             var p = t.pid, steps = 0
             while let q = p, steps < 50 { if hidden.contains(q) { return true }; p = list.first { $0.id == q }?.pid; steps += 1 }
