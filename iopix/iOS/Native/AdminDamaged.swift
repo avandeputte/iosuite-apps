@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Tools › Damaged files (iopix 1.86): every photo's file read and checked, and the one safe repair (a JPEG whose
+/// Tools › Damaged files: every photo's file read and checked, and the one safe repair (a JPEG whose
 /// picture is complete but whose end marker is missing gets the marker, after a copy is kept; undo in the edit log).
 struct AdminDamagedScreen: View {
     @AppStorage(ManageThumbSize.key) private var thumbSize = "list"
@@ -57,7 +57,7 @@ struct AdminDamagedScreen: View {
                                 if canEdit && x.bool("fixable"), let id = x.int("photo") {
                                     Button("Repair") { ask([id]) }.font(.callout)
                                 }
-                                // iopix 1.87: a JPEG whose bottom is missing can be cropped to the part above the damage
+                                // a JPEG whose bottom is missing can be cropped to the part above the damage
                                 if canEdit, let keep = x.dbl("keep"), let id = x.int("photo") {
                                     Button("Keep the intact part (\(Int((keep * 100).rounded()))%)") { askKeep(id, keep) }.font(.callout)
                                 }

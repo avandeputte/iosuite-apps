@@ -17,7 +17,7 @@ struct PhotoDetail {
     var id = 0
     var title: String?, caption: String?
     var date: Date?
-    /// How much of the date is known: nil exact, 1 month and year, 2 year only, 3 unknown (iopix 1.80).
+    /// How much of the date is known: nil exact, 1 month and year, 2 year only, 3 unknown.
     var precision: Int?
     var day: String?
     var name = "", path = ""
@@ -28,7 +28,7 @@ struct PhotoDetail {
     var versions: [Version] = []
     var rating = 0
     var faces: [Face] = []
-    /// How old each named person was in the photo, by tag id, from the birthdays in ioContacts (iopix 1.114).
+    /// How old each named person was in the photo, by tag id, from the birthdays in ioContacts.
     var ages: [Int: String] = [:]
     var tags: [(id: Int, name: String)] = []
     var place: String?, region: String?, country: String?
@@ -43,14 +43,14 @@ struct PhotoDetail {
     var objects: [(name: String, n: Int)] = []
     var ocr: String?
     var sharpness: Double?, faceQuality: Double?, dark = false, bright = false
-    /// Photo quality (iopix 1.81): ranks in the library (0...1), the aesthetic score (about 1-10), closed eyes, and
+    /// Photo quality: ranks in the library (0...1), the aesthetic score (about 1-10), closed eyes, and
     /// why it looks like a reject. Suggestions only: nothing is marked until someone marks it.
     struct Quality { var focusRank: Double?, aestheticRank: Double?, aesthetic: Double?, eyesChecked = 0, eyesClosed = 0, rejectLabels: [String] = [] }
     var quality: Quality?
     var focusMeasured = false
-    /// A year for a "Date unknown" photo from how old its people look (iopix 1.82, editors only).
+    /// A year for a "Date unknown" photo from how old its people look (editors only).
     var suggestion: DateSuggestion?
-    /// Editors' other suggestions (iopix 1.94 and later): where it was probably taken, which way up it belongs, and
+    /// Editors' other suggestions: where it was probably taken, which way up it belongs, and
     /// people probably in it from a shirt number or their clothes.
     var placeSuggestion: PlaceSuggestion?
     var rotation: RotationFinding?
@@ -60,7 +60,6 @@ struct PhotoDetail {
     /// A video's chapters (seconds) and what is said in it.
     var chapters: [Double] = []
     var transcript: String?
-    var pick = 0
     var burst: (id: Int, size: Int, best: Bool, bestID: Int?)?
     var similar = false
 
@@ -167,7 +166,6 @@ struct PhotoDetail {
             p.ocr = String(o.prefix(600)).components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · ")
         }
         p.sharpness = num(d["sharpn"]); p.faceQuality = num(d["faceq"])
-        p.pick = int(d["pick"]) ?? 0
         p.suggestion = (d["dateSuggestion"] as? [String: Any]).flatMap(DateSuggestion.init(json:))
         p.placeSuggestion = (d["placeSuggestion"] as? [String: Any]).flatMap(PlaceSuggestion.init(json:))
         p.rotation = (d["rotationSuggestion"] as? [String: Any]).flatMap(RotationFinding.init(json:))

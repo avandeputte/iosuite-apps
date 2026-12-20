@@ -12,7 +12,6 @@ struct AdminToolsScreen: View {
     @State private var duplicates: String?
     /// Each suggestion page's line ("12 suggestions (800 / 900 analysed)."), by its route.
     @State private var suggestions: [String: String] = [:]
-    @State private var applying = false
     @State private var problem: String?
 
     private var appName: String { status.str("appName") ?? "ioPix" }
@@ -34,20 +33,19 @@ struct AdminToolsScreen: View {
         .navigationTitle("Tools")
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $applying) { AdminApplyEditsSheet(appName: appName) { await load() } }
         .adminNotice(notice)
     }
 
     private var checks: some View {
         Section("Checks") {
             NavigationLink { AdminConsistencyScreen() } label: {
-                AdminRow(title: "Metadata consistency", detail: (consistency ?? "") + "Rating, title, caption and tags in digiKam, the sidecars and the files.")
+                AdminRow(title: "Metadata consistency", detail: (consistency ?? "") + "Rating, title, caption and tags in the library, the sidecars and the files.")
             }
             NavigationLink { ManageQualityScreen() } label: {
                 AdminRow(title: "Metadata quality", detail: (quality ?? "") + "Missing locations, odd dates, duplicate faces and boxes outside the photo.")
             }
             NavigationLink { ManageDuplicatesScreen() } label: {
-                AdminRow(title: "Duplicate files", detail: (duplicates ?? "") + "From digiKam’s fingerprints; remove the extras in digiKam.")
+                AdminRow(title: "Duplicate files", detail: (duplicates ?? "") + "Files with the same contents; move the extra copies to the trash.")
             }
             NavigationLink { AdminDamagedScreen(canEdit: editing) } label: {
                 AdminRow(title: "Damaged files", detail: (damaged ?? "") + "Files that stop early or cannot be decoded, with a safe repair where there is one.")
@@ -62,28 +60,14 @@ struct AdminToolsScreen: View {
                     AdminRow(title: page.title, detail: (suggestions[page.route] ?? "") + page.text)
                 }
             }
-            if editing {
-                NavigationLink { AdminPlaceTagsScreen() } label: {
-                    AdminRow(title: "Place tags", detail: "Places/Country/Region/Town tags from each photo’s GPS position.")
-                }
-            }
         }
     }
 
     @ViewBuilder private var library: some View {
         Section("Library") {
             VStack(alignment: .leading, spacing: 6) {
-                AdminRow(title: "Rescan the library", detail: "The index is rebuilt whenever digiKam saves (last saved \(AdminFormat.when(m.dbl("digikamSaved"))), index built \(AdminFormat.when(m.dbl("indexBuilt")))).")
+                AdminRow(title: "Rescan the library", detail: "The search index follows the library by itself (library last changed \(AdminFormat.when(m.dbl("libraryChanged"))), index built \(AdminFormat.when(m.dbl("indexBuilt")))); this builds it again from scratch.")
                 Button("Rescan now") { action("reindex", "Rescanning the library…") }
-            }
-            if editing {
-                let pending = m.int("pendingEdits") ?? 0
-                VStack(alignment: .leading, spacing: 6) {
-                    AdminRow(title: "Edits waiting for digiKam",
-                             detail: pending > 0 ? "\(AdminFormat.plural(pending, "photo has", "photos have")) edits in sidecars that digiKam’s database does not have yet\(m.bool("digikamRunning") ? "; close digiKam to apply them" : "")."
-                                : "None.")
-                    if pending > 0 { Button("Apply to digiKam database…") { applying = true } }
-                }
             }
             VStack(alignment: .leading, spacing: 6) {
                 AdminRow(title: "Tag cover photos", detail: "Picked by the content model; pick again after big tagging changes.")
@@ -159,117 +143,9 @@ struct AdminToolsScreen: View {
     }
 }
 
-/// Tools › Place tags: each geotagged photo's town as real digiKam tags under Places/Country/Region/Town.
-struct AdminPlaceTagsScreen: View {
-    @StateObject private var notice = AdminNotice()
-    @State private var placeTags: [String: Any]?
-    @State private var poll: Task<Void, Never>?
-
-    var body: some View {
-        Form {
-            Section {
-                if let p = placeTags {
-                    let prog = p.dict("progress")
-                    Text("\(AdminFormat.n(p.int("to_tag"))) of \(AdminFormat.n(p.int("photos"))) geotagged photos would get a place tag they do not have yet.").font(.footnote)
-                    if (p.int("to_untag") ?? 0) > 0 { Text("\(AdminFormat.n(p.int("to_untag"))) photos have a place tag from an earlier position, which would be removed.").font(.footnote) }
-                    let missing = p.strings("missing_tags")
-                    Text(missing.isEmpty ? "All the needed tags already exist." : "\(AdminFormat.n(missing.count)) new tags would be created under “\(p.str("root") ?? "Places")”, for example: \(missing.prefix(5).joined(separator: ", ")).").font(.footnote)
-                    if !missing.isEmpty && p.bool("digikamRunning") { Text("digiKam is running. Quit it first; the new tags go into its database.").font(.footnote).foregroundStyle(.orange) }
-                    if prog.bool("running") { AdminProgress(done: prog.int("done") ?? 0, total: prog.int("total") ?? 0, label: "Tagging") }
-                    if let e = prog.str("error"), !e.isEmpty { Text(e).font(.footnote).foregroundStyle(.red) }
-                    Button("Create and assign") {
-                        Task {
-                            await notice.run(nil) {
-                                let r = try await AdminAPI.post("api/placetags", ["ids": [Int]()])
-                                notice.say("Tagging \(AdminFormat.n(r.int("to_tag"))) photos\((r.int("creating") ?? 0) > 0 ? ", creating \(r.int("creating")!) tags" : "") in the background.")
-                                poll?.cancel()
-                                poll = Task { await pollPlaceTags() }
-                            }
-                        }
-                    }
-                    .disabled((p.int("to_tag") ?? 0) == 0 || prog.bool("running") || (!missing.isEmpty && p.bool("digikamRunning")))
-                } else {
-                    ProgressView()
-                }
-            } header: { Text("Place tags from GPS positions") } footer: {
-                Text("Turns each geotagged photo's town into real digiKam tags under “Places/Country/Region/Town”, so places are searchable in digiKam too. Town names come from the offline place lookup and can be a neighboring town.")
-            }
-        }
-        .navigationTitle("Place tags")
-        .task { placeTags = try? await AdminAPI.get("api/placetags") }
-        .onDisappear { poll?.cancel() }
-        .adminNotice(notice)
-    }
-
-    private func pollPlaceTags() async {
-        for _ in 0..<200 {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            if Task.isCancelled { return }  // the screen is gone
-            guard let p = try? await AdminAPI.get("api/placetags") else { return }
-            placeTags = p
-            if !p.dict("progress").bool("running") { return }
-        }
-    }
-}
-
-/// Edits saved in sidecars that digiKam's database doesn't have yet: write them in (digiKam closed).
-struct AdminApplyEditsSheet: View {
-    let appName: String
-    let done: () async -> Void
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var router: Router
-    @State private var st: [String: Any]?
-    @State private var problem: String?
-    @State private var working = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if let st {
-                    Section {
-                        Text("\(AdminFormat.plural(st.int("pending") ?? 0, "photo has", "photos have")) edits that are saved in XMP sidecars but not yet in digiKam's database.")
-                        Text("This writes the same ratings, labels, titles, captions and tags into digiKam's database. A copy of the database is saved in \(appName)'s data/db-backups folder first.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                        Text(st.bool("digikamRunning") ? "digiKam is running. Quit digiKam first; its database must not be changed while it is open."
-                             : st.bool("ask") ? "\(appName) cannot see from here whether digiKam is open, so it does not check." : "digiKam is closed, so its database can be updated now.")
-                            .font(.footnote).foregroundStyle(st.bool("digikamRunning") ? .orange : .secondary)
-                    }
-                    if let problem { Text(problem).foregroundStyle(.red) }
-                    Section {
-                        Button("Show them") { dismiss(); router.open("#/photos?edited=1") }
-                        Button(working ? "Updating…" : "Apply to digiKam database") {
-                            working = true
-                            Task {
-                                do {
-                                    let r = try await AdminAPI.post("api/edits/db")
-                                    problem = nil
-                                    self.st?["pending"] = 0
-                                    let skipped = r.list("skipped")
-                                    problem = "Updated \(AdminFormat.plural(r.int("applied") ?? 0, "photo")) in digiKam's database." + (skipped.isEmpty ? "" : " \(skipped.count) skipped: \(skipped[0].str("reason") ?? "").")
-                                    await done()
-                                } catch { problem = error.localizedDescription }
-                                working = false
-                            }
-                        }
-                        .disabled(working || st.bool("digikamRunning") || (st.int("pending") ?? 0) == 0)
-                    }
-                } else {
-                    ProgressView()
-                }
-            }
-            .navigationTitle("Apply edits to digiKam")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { BarText("Done") } } }
-            .task {
-                do { st = try await AdminAPI.get("api/edits/db") } catch { problem = error.localizedDescription; st = [:] }
-            }
-        }
-    }
-}
-
 // MARK: - Metadata consistency
 
-/// Rating, title, caption, tags, date and location, read from digiKam's database, the XMP sidecar and the file, and
+/// Rating, title, caption, tags, date and location, read from the library, the XMP sidecar and the file, and
 /// compared: fix a photo with its buttons, or select several and take the values from one place.
 struct AdminConsistencyScreen: View {
     @AppStorage(ManageThumbSize.key) private var thumbSize = "list"
@@ -287,7 +163,7 @@ struct AdminConsistencyScreen: View {
     /// grid has when it offers "Check the current search only").
     @State private var searchQuery = ""
 
-    static let sources = [("db", "Database"), ("sidecar", "Sidecar"), ("file", "Image file")]
+    static let sources = [("db", "Library"), ("sidecar", "Sidecar"), ("file", "Image file")]
     static let fields: [String: String] = ["rating": "Rating", "title": "Title", "caption": "Caption", "tags": "Tags", "taken": "Date", "gps": "Location"]
     static let fieldOrder = ["rating", "title", "caption", "tags", "taken", "gps"]
 
@@ -297,7 +173,7 @@ struct AdminConsistencyScreen: View {
     var body: some View {
         List {
             Section {
-                Text("Each photo's rating, title, caption and tags are read from digiKam's database, its XMP sidecar and the image file, and compared. Files that cannot hold metadata (most videos, RAW) show n/a, which is not a disagreement.")
+                Text("Each photo's rating, title, caption and tags are read from the library, its XMP sidecar and the image file, and compared. Files that cannot hold metadata (most videos, RAW) show n/a, which is not a disagreement.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Button { Task { await scan(all: false) } } label: { Label("Check new and changed photos", systemImage: "sparkles") }
                 Button("Check every photo again") {
@@ -430,7 +306,7 @@ struct AdminConsistencyScreen: View {
                 Spacer()
             }
             if field == "nosidecar" {
-                Button("Create sidecars from digiKam's database") { makeSidecars(Array(selected)) }.buttonStyle(.borderedProminent)
+                Button("Create sidecars from the library") { makeSidecars(Array(selected)) }.buttonStyle(.borderedProminent)
             } else {
                 HStack {
                     Text("Take the values from:").font(.caption).foregroundStyle(.secondary)
@@ -450,7 +326,7 @@ struct AdminConsistencyScreen: View {
         let targets = Self.sources.map(\.0).filter { $0 != src && ($0 != "file" || r.bool("file_editable")) }
         let mismatch = r.strings("mismatch")
         confirm = AdminConfirm(title: "Copy \(mismatch.map { (Self.fields[$0] ?? $0).lowercased() }.joined(separator: ", ")) from the \(targetsText([src])) to the \(targetsText(targets))?",
-                               message: (r.str("name") ?? "") + (targets.contains("db") ? ". This writes into digiKam's database." : "."), button: "Copy") {
+                               message: (r.str("name") ?? "") + (targets.contains("db") ? ". This changes the library." : "."), button: "Copy") {
             await notice.run(nil) {
                 let res = try await AdminAPI.post("api/consistency/sync", ["ids": [r.int("id") ?? 0], "source": src, "targets": targets, "fields": mismatch])
                 notice.say((res.int("synced") ?? 0) > 0 ? "Fixed \(r.str("name") ?? "")." : "Not fixed: \(res.list("skipped").first?.str("reason") ?? "nothing to copy")")
@@ -463,7 +339,7 @@ struct AdminConsistencyScreen: View {
         let targets = Self.sources.map(\.0).filter { $0 != src }
         let n = selected.count
         var msg = "For \(AdminFormat.plural(n, "photo")). Sidecars are backed up before they change."
-        if targets.contains("db") { msg += " This writes into digiKam's database." }
+        if targets.contains("db") { msg += " This changes the library." }
         if targets.contains("file") { msg += " Image files are rewritten in place (metadata only); the original of each is kept in the file-backups folder. Files that cannot hold metadata are skipped." }
         confirm = AdminConfirm(title: "Copy every field from the \(targetsText([src])) to the \(targetsText(targets))?", message: msg, button: "Sync") {
             await notice.run(nil) {
@@ -492,7 +368,7 @@ struct AdminConsistencyScreen: View {
             await load()
         }
         if ids.count > 1 {
-            confirm = AdminConfirm(title: "Create an XMP sidecar for \(AdminFormat.n(ids.count)) photos?", message: "With the rating, title, caption and tags from digiKam's database. Nothing else changes.", button: "Create") { await go() }
+            confirm = AdminConfirm(title: "Create an XMP sidecar for \(AdminFormat.n(ids.count)) photos?", message: "With the rating, title, caption and tags from the library. Nothing else changes.", button: "Create") { await go() }
         } else {
             Task { await go() }
         }

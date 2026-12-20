@@ -29,12 +29,10 @@ struct EditDetail: Equatable {
     var width = 0.0, height = 0.0
     var video = false
     var rating = 0
-    var pick = 0
-    var color = 0
     var title = ""
     var caption = ""
     var taken: Date?
-    /// How much of the date is known (iopix 1.80): nil exact, 1 month and year, 2 year only, 3 unknown.
+    /// How much of the date is known: nil exact, 1 month and year, 2 year only, 3 unknown.
     var precision: Int?
     var lat: Double?, lon: Double?, alt: Double?
     /// Only the town is known: how far off the position may be, in metres (the web app's "approximate").
@@ -71,8 +69,6 @@ struct EditDetail: Equatable {
         height = num("h") ?? 0
         video = ((d["video"] as? NSNumber)?.intValue ?? 0) != 0
         rating = max(0, Int(num("rating") ?? 0))
-        pick = Int(num("pick") ?? 0)
-        color = Int(num("color") ?? 0)
         title = str("title") ?? ""
         caption = str("caption") ?? ""   // never caption_ai
         taken = str("taken").flatMap { Self.takenFormat.date(from: String($0.prefix(19))) }
@@ -121,7 +117,7 @@ enum EditAPI {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 409 {
             let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            throw Failure(message: j?["detail"] as? String ?? "ioPix can't change this right now (is digiKam open?). Try again in a moment.")
+            throw Failure(message: j?["detail"] as? String ?? "ioPix can't change this right now. Try again in a moment.")
         }
         // the server says why it refuses (editing turned off): that reason, not "could not connect"
         if code == 503, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let why = j["detail"] as? String {
@@ -138,7 +134,7 @@ enum EditAPI {
         EditDetail(json: try await get("api/photo/\(id)"))
     }
 
-    /// Metadata changes (rating, pick, color, title, caption, taken, gps, add_tags, remove_tags) for photos.
+    /// Metadata changes (rating, title, caption, taken, gps, add_tags, remove_tags) for photos.
     /// A list of the photos that could not be changed comes back in "failed".
     @discardableResult
     static func edit(_ ids: [Int], _ changes: [String: Any]) async throws -> [String: Any] {
@@ -171,7 +167,7 @@ final class EditCatalog: ObservableObject {
         let id: Int, name: String, full: String, parent: Int?, count: Int
     }
 
-    @Published private(set) var tags: [Entry] = []      // keywords, not people, not digiKam's own (_) tags
+    @Published private(set) var tags: [Entry] = []      // keywords, not people
     @Published private(set) var people: [Entry] = []    // person tags
     @Published private(set) var folders: [Entry] = []   // full = the folder's path
     @Published private(set) var recent: [Int] = []
@@ -190,7 +186,7 @@ final class EditCatalog: ObservableObject {
             let e = Entry(id: id, name: name, full: full, parent: (x["pid"] as? NSNumber)?.intValue, count: (x["nAll"] as? NSNumber)?.intValue ?? 0)
             if full == "People" { peopleRoot = id }
             if ((x["person"] as? NSNumber)?.intValue ?? 0) != 0 { p.append(e) }
-            else if !full.split(separator: "/").contains(where: { $0.hasPrefix("_") }) { t.append(e) }
+            else { t.append(e) }
         }
         tags = t.sorted { $0.full.localizedStandardCompare($1.full) == .orderedAscending }
         people = p.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
@@ -213,6 +209,13 @@ final class EditCatalog: ObservableObject {
         }
     }
 
+    /// The app shows the other library now (the Family / Mine switch): its tags, people and folders are read anew.
+    func libraryChanged() async {
+        loaded = false
+        tags = []; people = []; folders = []; recent = []; peopleRoot = nil
+        await load()
+    }
+
     func noteRecent(_ ids: [Int]) async {
         guard !ids.isEmpty, let r = try? await EditAPI.post("api/tags/recent", ["ids": ids]) else { return }
         recent = (r["recent"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue }
@@ -222,7 +225,8 @@ final class EditCatalog: ObservableObject {
     func person(_ id: Int) -> Entry? { people.first { $0.id == id } }
 }
 
-/// Whether the signed-in account may change things (an editor or admin), asked once and kept.
+/// Whether the signed-in account may change the library on screen (the family's: an editor or admin; their own:
+/// always), asked once and kept.
 @MainActor
 final class EditRights: ObservableObject {
     static let shared = EditRights()
@@ -236,6 +240,13 @@ final class EditRights: ObservableObject {
         asked = Date()
         canWrite = acc.signedIn && acc.canWrite
         isAdmin = acc.isAdmin
+    }
+
+    /// The app shows the other library now (the Family / Mine switch): who may change that one is asked anew.
+    func libraryChanged() async {
+        asked = nil
+        canWrite = false
+        await refresh()
     }
 }
 

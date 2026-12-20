@@ -40,11 +40,8 @@ final class ExploreModel: ObservableObject {
     @Published var trips: [Trip] = []
     @Published var concepts: [Concept] = []
     @Published var account: Account?
-    /// From the server's status: editing is on, there is no digiKam database ("None" in Settings), and how many
-    /// edits made here are not in digiKam's database yet (the web app's S.EDITING, S.NO_DK and S.PENDING).
+    /// From the server's status: editing is on (the web app's S.EDITING).
     @Published var editing = false
-    @Published var noDigikam = false
-    @Published var pending = 0
 
     static var monthDay: String {
         let c = Calendar.current.dateComponents([.month, .day], from: Date())
@@ -52,64 +49,29 @@ final class ExploreModel: ObservableObject {
     }
 
     func load() async {
-        // iopix 1.78 and later bring most of the page in one request; older servers answer each part on its own
+        async let c: Void = loadConcepts()
+        async let s: Void = loadStatus()
+        async let a = try? IopixClient.shared.account()
+        // most of the page comes in one request
         if let j = try? await IopixClient.shared.json("api/explore", query: [URLQueryItem(name: "md", value: Self.monthDay),
                                                                             URLQueryItem(name: "n", value: "36"),
                                                                             URLQueryItem(name: "pairs", value: "3")]) {
             if let d = j["onThisDay"] as? [String: Any] { today = PhotoList(json: d) } else { today = PhotoList() }
-            if let d = j["random"] as? [String: Any] { random = d["geo"] != nil ? PhotoList(json: d) : await Self.withMarks(PhotoList(json: d)) }
+            if let d = j["random"] as? [String: Any] { random = PhotoList(json: d) }
             if let d = j["thenAndNow"] as? [String: Any] { pairs = Self.pairs(d) }
-            if let list = j["events"] as? [[String: Any]] { trips = Self.trips(["events": list]) }
-            else if let d = j["events"] as? [String: Any] { trips = Self.trips(d) }
-            async let c: Void = loadConcepts()
-            async let s: Void = loadStatus()
-            async let a = try? IopixClient.shared.account()
-            _ = await (c, s)
-            account = await a
-            return
+            if let list = j["events"] as? [[String: Any]] { trips = Self.trips(list) }
         }
-        async let t: Void = loadToday()
-        async let r: Void = shuffle()
-        async let p: Void = loadPairs()
-        async let e: Void = loadTrips()
-        async let c: Void = loadConcepts()
-        async let s: Void = loadStatus()
-        async let a = try? IopixClient.shared.account()
-        _ = await (t, r, p, e, c, s)
+        _ = await (c, s)
         account = await a
     }
 
     func loadStatus() async {
         guard let j = try? await IopixClient.shared.json("api/status") else { return }
         editing = j["editing"] as? Bool ?? false
-        noDigikam = (j["digikam"] as? [String: Any])?["none"] as? Bool ?? false
-        pending = (j["pendingEdits"] as? NSNumber)?.intValue ?? 0
-    }
-
-    func loadToday() async {
-        today = (try? await PhotoList.load([URLQueryItem(name: "md", value: Self.monthDay)])) ?? PhotoList()
     }
 
     func shuffle() async {
-        if let j = try? await IopixClient.shared.json("api/random", query: [URLQueryItem(name: "n", value: "36")]) { random = j["geo"] != nil ? PhotoList(json: j) : await Self.withMarks(PhotoList(json: j)) }
-    }
-
-    /// Before iopix 1.78.2 the random list comes without the faces, location and video marks: they are read for the same ids from the
-    /// photo list (which keeps its own order) and put back in the random order.
-    static func withMarks(_ list: PhotoList) async -> PhotoList {
-        guard !list.ids.isEmpty, list.geo.isEmpty, list.faces.isEmpty, list.videos.isEmpty,
-              let full = try? await PhotoList.load([URLQueryItem(name: "ids", value: list.ids.map(String.init).joined(separator: ","))]) else { return list }
-        var at: [Int: Int] = [:]
-        for (i, id) in full.ids.enumerated() { at[id] = i }
-        var out = list
-        for (i, id) in list.ids.enumerated() {
-            guard let j = at[id] else { continue }
-            if full.geo.contains(j) { out.geo.insert(i) }
-            if full.faces.contains(j) { out.faces.insert(i) }
-            if full.videos.contains(j) { out.videos.insert(i) }
-            if let d = full.durations[j] { out.durations[i] = d }
-        }
-        return out
+        if let j = try? await IopixClient.shared.json("api/random", query: [URLQueryItem(name: "n", value: "36")]) { random = PhotoList(json: j) }
     }
 
     func loadPairs() async {
@@ -128,13 +90,8 @@ final class ExploreModel: ObservableObject {
         }
     }
 
-    func loadTrips() async {
-        guard let j = try? await IopixClient.shared.json("api/events") else { return }
-        trips = Self.trips(j)
-    }
-
-    static func trips(_ j: [String: Any]) -> [Trip] {
-        (j["events"] as? [[String: Any]] ?? []).filter { $0["kind"] as? String == "trip" }.prefix(8).compactMap { e in
+    static func trips(_ events: [[String: Any]]) -> [Trip] {
+        events.filter { $0["kind"] as? String == "trip" }.prefix(8).compactMap { e in
             guard let from = e["from"] as? String, let to = e["to"] as? String else { return nil }
             return Trip(title: e["title"] as? String ?? from, when: e["when"] as? String ?? from, from: from, to: to,
                         count: (e["n"] as? NSNumber)?.intValue ?? 0, days: (e["days"] as? NSNumber)?.intValue ?? 1,
@@ -159,6 +116,7 @@ struct ExploreView: View {
     @EnvironmentObject private var queue: UploadQueue
     @Environment(\.horizontalSizeClass) private var width
     @StateObject private var model = ExploreModel()
+    @ObservedObject private var lib = LibrarySwitch.shared
     @AppStorage("explore.size") private var size = "m"
     @State private var viewer: PagerStart?
     @State private var signingIn = false
@@ -182,13 +140,20 @@ struct ExploreView: View {
                     unreachable(problem)
                 } else if !store.loaded {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
+                } else if lib.mine && store.summary.total == 0 {
+                    // a library of one's own with nothing in it yet
+                    VStack(spacing: 0) {
+                        LibrarySwitchPicker().frame(maxWidth: 420).padding(.horizontal, 16)
+                        EmptyOwnLibrary { Router.shared.open("#/import") }  // Import fills the library on screen
+                    }
+                    .frame(maxWidth: .infinity)
                 } else {
                     content
                 }
             }
             .background(alignment: .top) { wash }
             .hardTopEdge()
-            .navigationTitle("Explore")
+            .navigationTitle(lib.mine ? "My library" : "Explore")
             .globalSearch()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { sizePicker }
@@ -228,6 +193,7 @@ struct ExploreView: View {
     @ViewBuilder private var content: some View {
         let s = store.summary
         VStack(alignment: .leading, spacing: 28) {
+            LibrarySwitchPicker().frame(maxWidth: 420)  // Family / Mine, for an account with a library of its own
             if let h = hero { banner(h) }
             stats(s)
             if !model.today.ids.isEmpty {
@@ -446,7 +412,6 @@ struct ExploreView: View {
         Button { Task { await store.setFavorite(id, !fav) } } label: {
             Label(fav ? "Remove from Favorites" : "Add to Favorites", systemImage: fav ? "heart.slash" : "heart")
         }
-        Button { router.open("#/photos?p=\(id)") } label: { Label("Open in ioPix", systemImage: "safari") }
     }
 
     private func rows(_ list: PhotoList, limit: Int) -> some View {
@@ -534,7 +499,7 @@ struct ExploreView: View {
                     Button { router.open(c.route) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Group {
-                                // cropped by the server around the subject, to the card's shape (iopix 1.91)
+                                // cropped by the server around the subject, to the card's shape
                                 if let img = c.image { RemoteImage(path: img.hasPrefix("thumb/") && !img.contains("?") ? img + "?fit=7x5" : img) } else { Color.secondary.opacity(0.12) }
                             }
                             .frame(width: wide ? 200 : 150, height: wide ? 140 : 110)
@@ -577,7 +542,6 @@ struct ExploreView: View {
             p += [Pill(label: "Date suggestions", route: "#/datesuggest"), Pill(label: "Place suggestions", route: "#/placesuggest"),
                   Pill(label: "Jersey numbers", route: "#/jerseys"), Pill(label: "Clothing matches", route: "#/clothing")]
         }
-        if model.editing && !model.noDigikam { p.append(Pill(label: "Edited here, not yet in digiKam", count: model.pending, route: "#/photos?edited=1")) }
         p.append(Pill(label: "Map", count: s.geotagged, route: "#/map"))
         return p
     }

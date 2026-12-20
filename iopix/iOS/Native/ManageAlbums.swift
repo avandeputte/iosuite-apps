@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Your albums in iopix (not digiKam's folders): shared ones everybody sees, private ones only you see.
+/// Your albums in iopix (not the folders on disk): shared ones everybody sees, private ones only you see.
 @MainActor
 final class AlbumList: ObservableObject {
     struct Item: Identifiable, Hashable {
@@ -220,11 +220,11 @@ struct ManageAlbumsScreen: View {
         }
     }
 
-    /// The web app's address for these filters, on the clipboard.
+    /// The web app's address for these filters, on the clipboard. One made in the person's own library says so.
     private func copyLink(_ query: String, _ said: String) {
         var origin = (AppConfig.homeURL ?? AppConfig.serverURL).absoluteString  // the pages: the home address
         while origin.hasSuffix("/") { origin.removeLast() }
-        UIPasteboard.general.string = origin + "/#/photos?" + query
+        UIPasteboard.general.string = origin + "/#/photos?" + query + (LibraryChoice.mine ? "&lib=mine" : "")
         notice = Notice(text: said)
     }
 

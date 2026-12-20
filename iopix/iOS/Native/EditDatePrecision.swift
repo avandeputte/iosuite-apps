@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How much of a photo's date is known, as iopix 1.80 keeps it: exact, month and year, year only, or unknown. An
+/// How much of a photo's date is known, as ioPix keeps it: exact, month and year, year only, or unknown. An
 /// approximate date is saved with a placeholder day (1 January, or the 1st of the month) and shown as "1992",
 /// "May 1992" or "Date unknown".
 enum DateKnown: Int, CaseIterable, Identifiable {
@@ -28,7 +28,7 @@ enum DateKnown: Int, CaseIterable, Identifiable {
             return many ? "The photos keep the dates they have, so they stay where they sort now, and are shown as “Date unknown”."
                         : "The photo keeps the date it has, so it stays where it sorts now, and is shown as “Date unknown”."
         case .month, .year:
-            return "Saved as \(self == .year ? "1 January of that year" : "the 1st of that month") where a full date is required (digiKam, EXIF), with the tag “Date approximate/\(self == .year ? "Year only" : "Month and year")”; shown as \(self == .year ? "just the year" : "the month and year")."
+            return "Saved as \(self == .year ? "1 January of that year" : "the 1st of that month") where a full date is required (the library, EXIF); shown as \(self == .year ? "just the year" : "the month and year")."
         }
     }
 

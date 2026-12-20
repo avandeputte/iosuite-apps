@@ -13,7 +13,6 @@ struct EditFacesView: View {
     @State private var chosen: EditDetail.Face?
     @State private var naming: EditDetail.Face?
     @State private var drawing = false
-    @State private var drawStart: CGPoint?
     @State private var drawRect: CGRect?
     @State private var newBox: [Int]?
     @State private var adjusting: EditDetail.Face?  // its box is being drawn again

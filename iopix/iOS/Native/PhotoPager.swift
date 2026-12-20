@@ -10,7 +10,7 @@ struct PagerStart: Identifiable {
 
 /// Photos full screen, one at a time: swipe between them, pinch or double-tap to zoom, tap to show or hide the
 /// buttons. Videos play in place. The heart adds to your favorites, (i) shows what iopix knows about the photo, and
-/// the share button hands the original to the iOS share sheet. Editing is in the web app ("Open in iopix").
+/// the share button hands the original to the iOS share sheet. Edit in the menu opens the editor, beside the photo or over it.
 struct PhotoPager: View {
     let start: PagerStart
     @Environment(\.dismiss) private var dismiss
@@ -43,8 +43,10 @@ struct PhotoPager: View {
     @State private var tappedFace: PhotoDetail.Face?   // a face box clicked on the picture: its menu
     @State private var naming: PhotoDetail.Face?       // "Who is this?" for that face
     @State private var album = false
+    @State private var giving = false  // this photo of one's own for the family's library
     @State private var confirmTrash = false
     @State private var toast: String?
+    @ObservedObject private var lib = LibrarySwitch.shared
     @FocusState private var focused: Bool
 
     init(start: PagerStart) {
@@ -65,12 +67,6 @@ struct PhotoPager: View {
     private func dateText(_ i: Int) -> String? {
         guard i < ids.count, let original = start.list.ids.firstIndex(of: ids[i]) else { return nil }
         return start.list.dateText(original)
-    }
-
-    private func takenAt(_ i: Int) -> Double? {
-        guard i < ids.count, let original = start.list.ids.firstIndex(of: ids[i]), original < start.list.times.count,
-              start.list.times[original] > 0 else { return nil }
-        return start.list.times[original]
     }
 
     /// What an edit in the sheet or the pane changed: reload, or leave a trashed photo out.
@@ -144,6 +140,9 @@ struct PhotoPager: View {
         }
         .fullScreenCover(isPresented: $faces) {
             EditFacesView(photo: current) { reloadKey += 1 }
+        }
+        .sheet(isPresented: $giving) {
+            GiveSheet(ids: [current]) { moved in if !moved.isEmpty { handle(.removed) } }
         }
         .hidesMacToolbar()
         .task { await rights.refresh() }
@@ -230,11 +229,14 @@ struct PhotoPager: View {
                     }
                 }
                 Button { album = true } label: { Label("Add to album…", systemImage: "rectangle.stack.badge.plus") }
+                if lib.mine && rights.canWrite {
+                    Button { giving = true } label: {
+                        Label(UploadQueue.shared.account?.familyWrite == true ? "Give to the family…" : "Offer to the family…", systemImage: "person.3")
+                    }
+                }
                 if rights.canWrite {
                     Button(role: .destructive) { confirmTrash = true } label: { Label("Move to Trash", systemImage: "trash") }
                 }
-                Divider()
-                Button { openInWeb() } label: { Label("Open in ioPix", systemImage: "safari") }
             } label: {
                 ViewerIcon(symbol: "ellipsis")
             }
@@ -271,17 +273,12 @@ struct PhotoPager: View {
         sharing = nil
     }
 
-    private func openInWeb() {
-        dismiss()
-        router.open("#/photos?p=\(current)")
-    }
-
-    /// The link to this photo in the web app, as the web's Copy link gives it.
-    /// The pages are served at the home address (the address for apps serves none).
+    /// The link to this photo in the web app, as the web's Copy link gives it: one made in the person's own library
+    /// says so, and the page opens there. The pages are served at the home address (the address for apps serves none).
     private var webLink: URL {
         var origin = (AppConfig.homeURL ?? IopixClient.shared.server).absoluteString
         while origin.hasSuffix("/") { origin.removeLast() }
-        return URL(string: origin + "/#/photos?p=\(current)") ?? IopixClient.shared.server
+        return URL(string: origin + "/#/photos?p=\(current)" + (lib.mine ? "&lib=mine" : "")) ?? IopixClient.shared.server
     }
 
     private func emailLink() {
@@ -722,47 +719,6 @@ struct PhotoInfoSheet: View {
                 .navigationTitle("Info")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { CloseLabel("Done") } } }
-        }
-    }
-}
-
-/// What iopix knows about a photo: its caption (never the AI description), date, place, people, tags, folder,
-/// camera and file.
-struct PhotoInfoList: View {
-    let photo: Int
-    @State private var info: PhotoInfo?
-    @State private var failed = false
-
-    var body: some View {
-        Group {
-            List {
-                if let info {
-                    if let t = info.title { Section { Text(t).font(.headline) } }
-                    if info.rating > 0 { row("star.fill", String(repeating: "★", count: min(info.rating, 5))) }
-                    row("calendar", info.when)
-                    row("mappin.and.ellipse", info.place)
-                    row("person.2", info.people.isEmpty ? nil : info.people.joined(separator: ", "))
-                    row("tag", info.tags.isEmpty ? nil : info.tags.joined(separator: ", "))
-                    row("folder", info.folder)
-                    row("camera", info.camera)
-                    row("camera.aperture", info.settings)
-                    row("doc", info.file)
-                } else if failed {
-                    Text("Couldn't load the details of this photo.").foregroundStyle(.secondary)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-            }
-        }
-        .task(id: photo) {
-            info = await PhotoInfo.load(photo)
-            failed = info == nil
-        }
-    }
-
-    @ViewBuilder private func row(_ icon: String, _ text: String?) -> some View {
-        if let text {
-            Label { Text(text).textSelection(.enabled) } icon: { Image(systemName: icon).foregroundStyle(.secondary) }
         }
     }
 }

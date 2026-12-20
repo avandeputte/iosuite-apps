@@ -13,6 +13,9 @@ struct Destination: Codable, Equatable {
     var layout = "year-yearmonth"
     var pattern = "{yyyy}/{yyyy}{mm}"
     var folder = "Upload"
+    /// Which library: true the person's own, false the family's; nil (never chosen) the family's for those who may
+    /// add to it and their own for everybody else (IopixClient.sendsToOwnLibrary).
+    var own: Bool? = nil
 
     static var current: Destination {
         get {
@@ -22,9 +25,6 @@ struct Destination: Codable, Equatable {
         }
         set { AppConfig.defaults.set(try? JSONEncoder().encode(newValue), forKey: "destination") }
     }
-
-    /// Needs a server that takes folder patterns (newer than the fixed layouts).
-    var needsPatterns: Bool { kind != .layout }
 
     /// What goes with the import request.
     var runFields: [String: Any] {

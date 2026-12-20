@@ -17,9 +17,6 @@ final class HomeServer: ObservableObject {
     private var checking: Task<Bool, Never>?
     private let lock = NSLock()
 
-    /// Whether the home address answers now (asked again after a minute, or after `forget`).
-    var isReachable: Bool { lock.lock(); defer { lock.unlock() }; return known == .reachable }
-
     /// Asks the home address whether it is ioPix and takes this device's app password (GET api/status).
     @discardableResult
     func check(force: Bool = false) async -> Bool {
@@ -114,8 +111,8 @@ final class HomeServer: ObservableObject {
     }
 
     private static let homeAreas: Set<String> = [
-        "backup", "database", "db", "library", "roots", "scan", "settings",
-        "analysis", "models", "filecheck", "consistency", "quality", "duplicates", "neardups", "edits", "placetags",
+        "backup", "database", "roots", "libraries", "scan", "settings",
+        "analysis", "models", "filecheck", "consistency", "quality", "duplicates", "neardups",
         "placesuggest", "gpx", "datehints", "datesuggest", "clothing", "jerseys", "badges", "geocode", "maps",
     ]
 }

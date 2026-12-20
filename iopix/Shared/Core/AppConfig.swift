@@ -72,16 +72,6 @@ enum AppConfig {
     /// False until this device has signed in somewhere once.
     static var hasServer: Bool { defaults.string(forKey: "server") != nil }
 
-    /// Turns what someone typed ("photo.example.net", "192.168.1.10:8600/") into a server address, or nil.
-    static func normalisedServer(_ typed: String) -> URL? {
-        var s = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        while s.hasSuffix("/") { s.removeLast() }
-        guard !s.isEmpty else { return nil }
-        if !s.contains("://") { s = (s.first?.isNumber == true ? "http://" : "https://") + s }
-        guard let url = URL(string: s), let scheme = url.scheme, ["http", "https"].contains(scheme), url.host != nil else { return nil }
-        return url
-    }
-
     private static func ensure(_ url: URL) -> URL {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url

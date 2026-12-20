@@ -5,10 +5,20 @@ struct DestinationSection: View {
     @EnvironmentObject private var queue: UploadQueue
     @State private var dest = Destination.current
     @State private var layouts: [ServerLayout] = []
-    @State private var patterns: Bool?
 
     var body: some View {
         Section {
+            // which library: the family's for those who may add to it, or their own; their own for everybody else
+            if let a = queue.account, a.ownLibrary {
+                if a.familyWrite {
+                    Picker("Library", selection: Binding(get: { dest.own ?? false }, set: { dest.own = $0 })) {
+                        Text("The family's").tag(false)
+                        Text("My own").tag(true)
+                    }
+                } else {
+                    LabeledContent("Library") { Text("My own").foregroundStyle(.secondary) }
+                }
+            }
             Picker("Put photos in", selection: $dest.kind) {
                 Text("Folders by date").tag(Destination.Kind.layout)
                 Text("Folders named my way").tag(Destination.Kind.pattern)
@@ -37,14 +47,10 @@ struct DestinationSection: View {
             LabeledContent("A photo taken today goes to") {
                 Text(dest.example(layouts: layouts).isEmpty ? "—" : dest.example(layouts: layouts)).foregroundStyle(.secondary)
             }
-            if dest.needsPatterns && patterns == false {
-                Text("Your ioPix server needs an update before it can do this. Until then photos wait in the queue.")
-                    .font(.caption).foregroundStyle(.orange)
-            }
         } header: {
             Text("Folder in ioPix")
         } footer: {
-            Text("Folders that don't exist yet are created in ioPix.").font(.caption).foregroundStyle(.secondary)
+            Text(ownNote + "Folders that don't exist yet are created in ioPix.").font(.caption).foregroundStyle(.secondary)
         }
         .task { await loadLayouts() }
         .onChange(of: dest) { _, d in
@@ -53,9 +59,13 @@ struct DestinationSection: View {
         }
     }
 
+    /// What the footer says first when the photos go to the person's own library.
+    private var ownNote: String {
+        guard let a = queue.account, a.ownLibrary, !a.familyWrite || dest.own == true else { return "" }
+        return "Photos in your own library are yours alone; you can give any of them to the family's library later. "
+    }
+
     private func loadLayouts() async {
-        guard let r = try? await IopixClient.shared.layouts() else { return }
-        layouts = r.layouts
-        patterns = r.patterns
+        if let l = try? await IopixClient.shared.layouts() { layouts = l }
     }
 }

@@ -8,7 +8,7 @@ struct Facets {
     var tags: [(Int, Int)] = [], years: [(Int, Int)] = [], albums: [(Int, Int)] = []
     var cameras: [(String?, Int)] = [], lenses: [(String?, Int)] = [], formats: [(String?, Int)] = []
     var creators: [(String?, Int)] = [], objects: [(String?, Int)] = [], countries: [(String?, Int)] = []
-    var picks: [(Int, Int)] = [], colors: [(Int, Int)] = [], npeople: [(Int, Int)] = []
+    var npeople: [(Int, Int)] = []
     var places: [(city: String, region: String?, country: String?, n: Int)] = []
     var extras: [String: Int] = [:]
 
@@ -36,7 +36,7 @@ struct Facets {
         aperture = (j["aperture"] as? [Any] ?? []).map(num)
         focal = (j["focal"] as? [Any] ?? []).map(num)
         tags = intPairs("tags"); years = intPairs("years"); albums = intPairs("albums")
-        picks = intPairs("picks"); colors = intPairs("colors"); npeople = intPairs("npeople")
+        npeople = intPairs("npeople")
         cameras = strPairs("cameras"); lenses = strPairs("lenses"); formats = strPairs("formats")
         creators = strPairs("creators"); objects = strPairs("objects"); countries = strPairs("countries")
         places = (j["places"] as? [[Any]] ?? []).compactMap { p in
@@ -132,7 +132,6 @@ struct FilterSheet: View {
         section("Lens", f.lenses.compactMap { l in
             l.0.map { name in Row(id: "lens\(name)", label: name, count: l.1, on: query.has("lens", name)) { query = query.toggling("lens", name) } }
         }, limit: 6)
-        section("Labels", labelRows(f), limit: 12)
         section("Quality", qualityRows(f), limit: 9)
         if (f.extras["bursts"] ?? 0) > 0 {
             Section("Bursts") {
@@ -171,17 +170,6 @@ struct FilterSheet: View {
         }
     }
 
-    private func labelRows(_ f: Facets) -> [Row] {
-        let pickNames = ["No pick label", "Rejected", "Pending", "Accepted"]
-        let picks = f.picks.filter { $0.0 > 0 }.map { p in
-            Row(id: "pk\(p.0)", label: "Pick: " + pickNames[min(max(p.0, 0), 3)], count: p.1, on: query.has("pick", String(p.0))) { query = query.toggling("pick", String(p.0)) }
-        }
-        let colors = f.colors.filter { $0.0 > 0 }.map { c in
-            Row(id: "cl\(c.0)", label: "Colour: " + BulkCatalog.colorNames[min(max(c.0, 0), 9)], count: c.1, on: query.has("color", String(c.0))) { query = query.toggling("color", String(c.0)) }
-        }
-        return picks + colors
-    }
-
     private func qualityRows(_ f: Facets) -> [Row] {
         var out: [Row] = []
         func add(_ extra: String, _ label: String, _ key: String, _ value: String) {
@@ -193,7 +181,7 @@ struct FilterSheet: View {
         add("dark", "Very dark", "exposure", "dark")
         add("bright", "Very bright", "exposure", "bright")
         add("hastext", "Contains text", "hastext", "1")
-        // photo quality (iopix 1.81): suggestions only, nothing is marked until someone marks it
+        // photo quality: suggestions only, nothing is marked until someone marks it
         add("looks", "Best looking tenth", "looks", "top")
         add("eyes", "Someone's eyes closed", "eyes", "closed")
         add("rejects", "Likely rejects", "rejects", "1")

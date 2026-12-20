@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-/// digiKam's folders as the server lists them (empty ones too), with what editors may do to them.
+/// The library's folders as the server lists them (empty ones too), with what editors may do to them.
 @MainActor
 final class FolderTree: ObservableObject {
     struct Node: Identifiable, Hashable {
@@ -13,7 +13,7 @@ final class FolderTree: ObservableObject {
         var caption: String
         var date: String
         var category: String
-        /// The cover photo chosen for it (digiKam's album icon); nil for the automatic one.
+        /// The cover photo chosen for it; nil for the automatic one.
         var icon: Int?
         let n: Int
         let nAll: Int
@@ -276,7 +276,6 @@ struct ManageFoldersScreen: View {
             let added = (r["added"] as? [Any])?.count ?? 0
             let skipped = (r["skipped"] as? [[String: Any]] ?? []).map { "\($0["name"] as? String ?? ""): \($0["reason"] as? String ?? "skipped")" }
             var text = "\(ManageAPI.plural(added, "file")) uploaded into \(folder.name)."
-            if added > 0 { text += " digiKam reads them fully on its next start." }
             if !skipped.isEmpty { text += " Not uploaded: " + skipped.joined(separator: "; ") }
             notice = Notice(text: text, failed: added == 0)
             await t.load()
@@ -344,7 +343,7 @@ struct FolderPicker: View {
     }
 }
 
-/// digiKam's folder properties: caption, date, collection and cover (one of the folder's photos, or the best-rated
+/// A folder's properties: caption, date, category and cover (one of the folder's photos, or the best-rated
 /// one chosen automatically).
 struct FolderPropertiesSheet: View {
     let folder: FolderTree.Node
@@ -370,7 +369,7 @@ struct FolderPropertiesSheet: View {
                 Section("Caption") { TextField("What this folder holds", text: $caption, axis: .vertical).lineLimit(2...6) }
                 Section("Date") { DatePicker("Date", selection: $date, displayedComponents: .date).environment(\.timeZone, TimeZone(identifier: "UTC")!) }
                 Section { TextField("Collection", text: $category) } header: { Text("Collection") } footer: {
-                    Text("digiKam's collection name, used to group folders.")
+                    Text("A name used to group folders.")
                 }
                 Section("Cover") {
                     if let covers {

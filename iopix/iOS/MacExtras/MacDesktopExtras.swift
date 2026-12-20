@@ -91,7 +91,7 @@ final class MacDesktopExtras: ObservableObject {
     func refreshWidget() async {
         guard let folder = WidgetStore.folder else { log.error("widget: no App Group folder"); return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if let st = try? await IopixClient.shared.json("api/state") {
+        if let st = try? await IopixClient.shared.familyJSON("api/state") {
             let albums: [[String: Any]] = (st["albums"] as? [[String: Any]] ?? []).compactMap { a in
                 guard let id = (a["id"] as? NSNumber)?.intValue, let name = a["name"] as? String else { return nil }
                 return ["id": id, "name": name]
@@ -112,13 +112,13 @@ final class MacDesktopExtras: ObservableObject {
         let client = IopixClient.shared
         var ids: [Int] = [], times: [Double] = []
         if key == "random" {
-            if let j = try? await client.json("api/random", query: [URLQueryItem(name: "n", value: "24")]) {
+            if let j = try? await client.familyJSON("api/random", query: [URLQueryItem(name: "n", value: "24")]) {
                 ids = (j["id"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue }
                 times = (j["ts"] as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue ?? 0 }
             }
         } else {
             let q = key == "favorites" ? URLQueryItem(name: "fav", value: "1") : URLQueryItem(name: "ualbum", value: String(key.dropFirst("album-".count)))
-            if let j = try? await client.json("api/photos", query: [q, URLQueryItem(name: "type", value: "photo")]) {
+            if let j = try? await client.familyJSON("api/photos", query: [q, URLQueryItem(name: "type", value: "photo")]) {
                 let all = (j["id"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue }
                 let ts = (j["ts"] as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue ?? 0 }
                 let pick = Array(all.indices.shuffled().prefix(24))
@@ -229,7 +229,7 @@ final class MacDesktopExtras: ObservableObject {
 
     /// People, folders, places and albums of iopix in Spotlight; picking one opens it in the app.
     func indexSpotlight() async {
-        guard let meta = try? await IopixClient.shared.json("api/meta") else { return }
+        guard let meta = try? await IopixClient.shared.familyJSON("api/meta") else { return }
         var items: [CSSearchableItem] = []
         func add(_ route: String, _ title: String, _ kind: String, _ count: Int?) {
             let a = CSSearchableItemAttributeSet(contentType: .content)
@@ -251,7 +251,7 @@ final class MacDesktopExtras: ObservableObject {
             var q = URLComponents(); q.queryItems = [URLQueryItem(name: "place", value: name)]
             add("#/photos?\(q.percentEncodedQuery ?? "")", name, "Place in ioPix", n)
         }
-        if let st = try? await IopixClient.shared.json("api/state") {
+        if let st = try? await IopixClient.shared.familyJSON("api/state") {
             for a in st["albums"] as? [[String: Any]] ?? [] {
                 guard let id = (a["id"] as? NSNumber)?.intValue, let name = a["name"] as? String else { continue }
                 add("#/photos?ualbum=\(id)", name, "Album in ioPix", (a["n"] as? NSNumber)?.intValue)

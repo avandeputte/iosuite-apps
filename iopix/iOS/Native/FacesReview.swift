@@ -14,7 +14,7 @@ struct FacesPersonPicker: View {
     @State private var problem: String?
     @State private var busy = false
 
-    /// People: person tags under People, and single tags filed under a family there that digiKam hasn't marked as
+    /// People: person tags under People, and single tags filed under a family there that are not marked as
     /// persons yet (naming a face with one marks it).
     private var people: [FacesTag] {
         tags.filter { t in
@@ -120,7 +120,7 @@ struct FacesPersonPicker: View {
     }
 }
 
-/// The faces waiting for a decision: digiKam's suggestions to confirm, unnamed faces (look-alikes together, with
+/// The faces waiting for a decision: name suggestions to confirm, unnamed faces (look-alikes together, with
 /// iopix's "looks like" guess) and ignored ones. Decide one face or many at once; everything is written by the server.
 struct FacesReviewScreen: View {
     @State var tab: String
@@ -173,7 +173,7 @@ struct FacesReviewScreen: View {
         .confirmationDialog("Remove \(confirmRemove.count == 1 ? "this face region" : "\(confirmRemove.count) face regions")?",
                             isPresented: Binding(get: { !confirmRemove.isEmpty }, set: { if !$0 { confirmRemove = [] } }), titleVisibility: .visible) {
             Button("Remove", role: .destructive) { let c = confirmRemove; Task { await apply(c.map { $0.op("remove") }, "Removed") } }
-        } message: { Text("They are deleted from digiKam's database and the sidecars. There is no undo.") }
+        } message: { Text("They are deleted from the library and the sidecars. There is no undo.") }
         .alert(note ?? "", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) { Button("OK", role: .cancel) {} }
         .fullScreenCover(item: $viewer) { PhotoPager(start: $0).environmentObject(store).environmentObject(router) }
     }
@@ -186,18 +186,18 @@ struct FacesReviewScreen: View {
         let faces = d.faces.filter { !decided.contains($0.id) }
         let total = max(0, d.total - (d.faces.count - faces.count))  // the ones decided here a moment ago are gone
         if faces.isEmpty {
-            Text(tab == "suggested" ? "No suggestions waiting. digiKam makes suggestions when you run face recognition there."
+            Text(tab == "suggested" ? "No suggestions waiting."
                  : tab == "unknown" ? "No unnamed faces." : "No ignored faces.")
                 .foregroundStyle(.secondary).padding(.top, 40)
         } else if tab == "suggested" {
-            Text("\(total.formatted()) faces digiKam thinks it recognized, grouped by person. Confirm a whole group, or decide face by face.")
+            Text("\(total.formatted()) faces that look like someone already named, grouped by person. Confirm a whole group, or decide face by face.")
                 .font(.footnote).foregroundStyle(.secondary)
             ForEach(d.groups, id: \.tag) { g in
                 let list = faces.filter { $0.tag == g.tag }
                 if !list.isEmpty { suggestionGroup(g.tag, g.name, list) }
             }
         } else if tab == "unknown", showingGroups, let a = alikes {
-            Text("\(total.formatted()) faces digiKam found but couldn't name. Look-alikes are shown together so one decision covers the group; untick a face to leave it out.")
+            Text("\(total.formatted()) faces found but not named yet. Look-alikes are shown together so one decision covers the group; untick a face to leave it out.")
                 .font(.footnote).foregroundStyle(.secondary)
             Button("Show as a plain grid") { grouped = false }.font(.footnote)
             if a.running { Text("Grouping… \(a.done.formatted()) of \(a.total.formatted()) faces compared.").font(.footnote).foregroundStyle(.orange) }
@@ -212,7 +212,7 @@ struct FacesReviewScreen: View {
             let mis = a.missing.filter { !decided.contains($0.id) }
             if !mis.isEmpty { block("\(mis.count.formatted()) faces not compared yet", mis, suggest: nil, grouped: false) }
         } else {
-            Text(tab == "unknown" ? "\(total.formatted()) faces digiKam found but couldn't name. Pick the ones that are the same person and name them together; ignore the ones that aren't faces to name."
+            Text(tab == "unknown" ? "\(total.formatted()) faces found but not named yet. Pick the ones that are the same person and name them together; ignore the ones that aren't faces to name."
                  : "\(total.formatted()) faces marked as not to be named.")
                 .font(.footnote).foregroundStyle(.secondary)
             if tab == "unknown", alikes?.usable == true { Button("Group look-alikes") { grouped = true }.font(.footnote) }

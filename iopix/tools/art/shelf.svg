@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 720">
+<defs>
+<linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
+<stop offset="0" stop-color="#141B45"/>
+<stop offset="1" stop-color="#3E4FA3"/>
+</linearGradient>
+<radialGradient id="sun" cx="0.42" cy="0.38" r="0.7">
+<stop offset="0" stop-color="#FFE9AE"/>
+<stop offset="1" stop-color="#EDB94F"/>
+</radialGradient>
+<linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#6F80D8"/>
+<stop offset="1" stop-color="#3F4C9C"/>
+</linearGradient>
+<linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#B9C4F6"/>
+<stop offset="1" stop-color="#7C8AD6"/>
+</linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+<feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000" flood-opacity="0.32"/>
+</filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+<feGaussianBlur stdDeviation="38.400000000000006"/>
+</filter>
+<filter id="tsh" x="-20%" y="-20%" width="140%" height="160%">
+<feDropShadow dx="0" dy="6.0" stdDeviation="6.0" flood-color="#1B2357" flood-opacity="0.45"/>
+</filter>
+</defs>
+<rect width="1920" height="720" fill="url(#bg)"/>
+<circle cx="835" cy="268" r="220" fill="#F6CF72" opacity="0.16" filter="url(#glow)"/>
+<circle cx="835" cy="268" r="132" fill="#fff" opacity="0.10"/>
+<circle cx="835" cy="268" r="88" fill="url(#sun)"/>
+<g filter="url(#sh)">
+<path d="M -20,470 L 120,395 L 360,490 L 670,205 L 828,345 L 924,258 L 1190,490 L 1940,500 V 740 H -20 z" fill="url(#far)"/>
+</g>
+<g filter="url(#sh)">
+<path d="M -20,545 C 250,520 520,410 760,450 C 1000,500 1250,470 1500,445 C 1700,430 1850,440 1940,455 V 740 H -20 z" fill="url(#near)"/>
+</g>
+<text x="86" y="650" font-family="Poppins" font-weight="700" font-size="170" filter="url(#tsh)"><tspan fill="#F6CF72">io</tspan><tspan fill="#fff">pix</tspan></text>
+</svg>
