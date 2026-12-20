@@ -32,7 +32,8 @@ sealed interface VoiceState {
     data object Idle : VoiceState
     data class Listening(val level: Float) : VoiceState      // 0…1: how loud the room is, to show it hears
     data object Thinking : VoiceState
-    data class Answer(val heard: String, val said: String, val more: Boolean) : VoiceState
+    /** speaking: it is being said aloud now (a touch ends that). heardOut: it was said to its end, so it need not stay to be read. */
+    data class Answer(val heard: String, val said: String, val more: Boolean, val speaking: Boolean = false, val heardOut: Boolean = false) : VoiceState
     data class Problem(val text: String) : VoiceState
 }
 
@@ -51,6 +52,13 @@ sealed interface VoiceState {
  *
  * Then: a beep, the question is recorded until the room is quiet again, and sent to the start page
  * (POST /api/ha/assist/audio), which asks Home Assistant; the answer is shown and, when Settings says so, said aloud.
+ *
+ * And the words decide in the end: but for "Easily", the two seconds before the wake go with the question, and the
+ * start page only asks what came after "Jarvis" when Home Assistant's speech-to-text heard that word (its `wake`).
+ * Talk the model took for the phrase then costs a beep and a moment of listening; it is not answered, and nothing
+ * is done in the house.
+ *
+ * A touch on the screen ends whatever the voice is doing (hush): the question is not sent, the answer not said.
  */
 object Voice {
     private const val RATE = 16000
@@ -60,6 +68,9 @@ object Voice {
     private const val MAX_QUESTION_MS = 12_000
     private const val QUIET_AFTER_MS = 900    // this long quiet after words: the question is over
     private const val NOTHING_MS = 6_000      // nothing stood out for this long: what there is, is sent
+    private const val WAKE = "hey jarvis"     // the phrase, as the start page looks for it among the words heard
+    private const val BEFORE = 25             // pieces kept from before a wake (2 s): the phrase itself, for its words
+    private const val SAY_MOST_MS = 5 * 60_000L
     private const val MODELS = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
     private val FILES = listOf("melspectrogram.tflite", "embedding_model.tflite", "hey_jarvis_v0.1.tflite")
 
@@ -71,6 +82,8 @@ object Voice {
     @Volatile private var run = false
     @Volatile private var askAsked = false
     @Volatile private var note = ""
+    @Volatile private var hushed = false      // a touch ended this question or its answer
+    private val still = Object()              // what waits for a spoken answer's end, or for that touch
     private val gate = WakeGate()
     private fun room(): Float = gate.room()
 
@@ -108,6 +121,23 @@ object Voice {
 
     fun dismiss() {
         if (_state.value is VoiceState.Answer || _state.value is VoiceState.Problem) _state.value = VoiceState.Idle
+    }
+
+    /**
+     * A touch on the screen: what the voice is doing ends there. While it listens the question is dropped, while
+     * Home Assistant is asked the answer is, and an answer being said aloud stops (its words stay to be read).
+     * True when there was something to end, so that the touch does nothing else.
+     */
+    fun hush(): Boolean {
+        val s = _state.value
+        if (!(s is VoiceState.Listening || s == VoiceState.Thinking || (s is VoiceState.Answer && s.speaking))) return false
+        synchronized(still) {
+            hushed = true
+            still.notifyAll()
+        }
+        if (s is VoiceState.Answer) _state.value = s.copy(more = false, speaking = false) else _state.value = VoiceState.Idle
+        Log.i(TAG, "voice: ended by a touch")
+        return true
     }
 
     private fun start() {
@@ -227,6 +257,8 @@ object Voice {
             return
         }
         val buf = ShortArray(CHUNK)
+        val before = ShortArray(CHUNK * BEFORE)   // the last two seconds, the newest piece last from `at` on
+        var at = 0
         try {
             rec.startRecording()
             Log.i(TAG, "voice: listening" + if (Prefs.listen) " for the wake word" else "")
@@ -238,6 +270,9 @@ object Voice {
                     n += r
                 }
                 var woke = false
+                var checked = false
+                System.arraycopy(buf, 0, before, at * CHUNK, CHUNK)
+                at = (at + 1) % BEFORE
                 if (Prefs.listen) {
                     if (detector == null && System.currentTimeMillis() - triedAt > 60_000) {
                         triedAt = System.currentTimeMillis()
@@ -251,6 +286,7 @@ object Voice {
                     when (val v = gate.feed(level, score, rule)) {
                         is WakeGate.Verdict.Woke -> {
                             woke = true
+                            checked = rule !== WakeGate.RULES[0]   // "Easily", and while something rings: the model's word is enough
                             told("woke", v.score, v.pieces, v.loud, v.needs, rule)
                         }
                         is WakeGate.Verdict.Not -> told(if (v.tooQuiet) "not woken, too far away" else "not woken, too short", v.score, v.pieces, v.loud, v.needs, rule)
@@ -262,7 +298,8 @@ object Voice {
                     Music.duck(true)   // what the tablet itself plays is quieter while it listens and answers
                     Alarms.hold(true)  // and what rings keeps quiet: "stop" is to be heard
                     try {
-                        converse(rec, buf)
+                        // woken by the phrase: it goes with the question, oldest piece first, for its words to be checked
+                        converse(rec, buf, if (woke && checked) ShortArray(before.size) { i -> before[(at * CHUNK + i) % before.size] } else null)
                     } finally {
                         Music.duck(false)
                         Alarms.hold(false)
@@ -297,15 +334,22 @@ object Voice {
         }
     }
 
-    /** A question and its answer, and again while the assistant asks something back. */
-    private fun converse(rec: AudioRecord, buf: ShortArray) {
+    /** A question and its answer, and again while the assistant asks something back. phrase: the sound up to the wake,
+     *  when the words are to say whether it was the wake phrase. */
+    private fun converse(rec: AudioRecord, buf: ShortArray, phrase: ShortArray?) {
         var conversation = ""
+        var lead = phrase
+        hushed = false
         while (true) {
             beep()
             // what the beep left in the microphone is thrown away
             repeat(3) { rec.read(buf, 0, CHUNK) }
             // a follow-up nobody answers ends quietly; a first question is always sent
-            val pcm = question(rec, buf, mustStandOut = conversation.isNotEmpty())
+            val pcm = question(rec, buf, mustStandOut = conversation.isNotEmpty(), lead = lead)
+            if (hushed) {
+                _state.value = VoiceState.Idle
+                return
+            }
             if (pcm == null) {
                 _state.value = if (conversation.isEmpty()) VoiceState.Problem("I did not hear anything") else VoiceState.Idle
                 return
@@ -313,8 +357,18 @@ object Voice {
             _state.value = VoiceState.Thinking
             val speak = Prefs.speak
             val r = Api.postBytes("/api/ha/assist/audio?rate=$RATE&speak=${if (speak) "true" else "false"}" +
-                (if (conversation.isNotEmpty()) "&conversation=" + URLEncoder.encode(conversation, "UTF-8") else ""), pcm, "application/octet-stream")
+                (if (conversation.isNotEmpty()) "&conversation=" + URLEncoder.encode(conversation, "UTF-8") else "") +
+                (if (lead != null) "&wake=" + URLEncoder.encode(WAKE, "UTF-8") else ""), pcm, "application/octet-stream")
             val o = r.json()
+            if (hushed) return   // touched while Home Assistant was asked: the answer is neither shown nor said
+            if (lead != null && r.ok && o != null && !o.optBoolean("wake", true)) {
+                // what woke it was not the phrase: nothing was asked, and nothing is said of it on the wall
+                Log.i(TAG, "voice: not for it, the words heard have no “Jarvis”: \"${o.str("heard")}\"")
+                last = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEE HH:mm")) + " woke, and nothing was asked: “Jarvis” was not among the words heard after it"
+                _state.value = VoiceState.Idle
+                return
+            }
+            lead = null
             if (!r.ok || o == null) {
                 _state.value = VoiceState.Problem(when (r.status) {
                     422 -> "I did not catch any words"
@@ -362,9 +416,15 @@ object Voice {
                 return
             }
             val more = o.optBoolean("more")
-            _state.value = VoiceState.Answer(o.str("heard"), o.str("said"), more)
             val audio = o.str("audio")
-            if (speak && audio.isNotEmpty()) say(audio) else Thread.sleep(if (more) 2500 else 0)
+            val answer = VoiceState.Answer(o.str("heard"), o.str("said"), more, speaking = speak && audio.isNotEmpty())
+            _state.value = answer
+            if (answer.speaking) {
+                say(audio)
+                if (hushed) return   // hush left its words to be read
+                if (_state.value == answer) _state.value = answer.copy(speaking = false, heardOut = true)
+            } else Thread.sleep(if (more) 2500 else 0)
+            if (hushed) return
             conversation = o.str("conversation")
             if (!more || conversation.isEmpty()) return
         }
@@ -415,8 +475,14 @@ object Voice {
      * recording in which nothing stood out is sent as well, cut at [NOTHING_MS]. Null only when the microphone gave
      * nothing at all.
      */
-    private fun question(rec: AudioRecord, buf: ShortArray, mustStandOut: Boolean): ByteArray? {
+    private fun question(rec: AudioRecord, buf: ShortArray, mustStandOut: Boolean, lead: ShortArray? = null): ByteArray? {
         val out = ByteArrayOutputStream()
+        // the wake phrase first, when its words are to be checked
+        lead?.forEach {
+            out.write(it.toInt() and 0xff)
+            out.write(it.toInt() shr 8 and 0xff)
+        }
+        val led = out.size()
         val room = room()
         val loud = maxOf(room * 2.5f, 60f)   // above this, someone speaks
         var peak = 0f
@@ -426,6 +492,7 @@ object Voice {
         while (ms < MAX_QUESTION_MS) {
             val n = rec.read(buf, 0, CHUNK)
             if (n <= 0) break
+            if (hushed) return null
             val level = rms(buf, n)
             peak = maxOf(peak, level)
             _state.value = VoiceState.Listening((level / maxOf(peak, loud * 3f)).coerceIn(0f, 1f))
@@ -446,27 +513,38 @@ object Voice {
         }
         Log.i(TAG, "voice: question ${ms} ms, room ${room.toInt()}, bar ${loud.toInt()}, peak ${peak.toInt()}, words ${if (spoke) "heard" else "not told apart"}")
         if (mustStandOut && !spoke) return null
-        return if (out.size() > RATE / 2) out.toByteArray() else null
+        return if (out.size() - led > RATE / 2) out.toByteArray() else null
     }
 
-    /** Plays the assistant's spoken answer (api/ha/assist/say/<name>), and waits for its end. */
+    /** Plays the assistant's spoken answer (api/ha/assist/say/<name>), and waits for its end, or for the touch that
+     *  ends it (hush). */
     private fun say(path: String) {
         val r = Api.get("/" + path.trimStart('/'))
         val b = r.body
-        if (!r.ok || b == null) return
+        if (!r.ok || b == null || hushed) return
         val f = File(app.cacheDir, "answer.audio")
         runCatching {
             f.writeBytes(b)
-            val done = Object()
             var over = false
             val mp = MediaPlayer()
-            mp.setDataSource(f.absolutePath)
-            mp.setOnCompletionListener { synchronized(done) { over = true; done.notifyAll() } }
-            mp.setOnErrorListener { _, _, _ -> synchronized(done) { over = true; done.notifyAll() }; true }
-            mp.prepare()
-            mp.start()
-            synchronized(done) { if (!over) done.wait(60_000) }
-            mp.release()
+            try {
+                mp.setDataSource(f.absolutePath)
+                mp.setOnCompletionListener { synchronized(still) { over = true; still.notifyAll() } }
+                mp.setOnErrorListener { _, _, _ -> synchronized(still) { over = true; still.notifyAll() }; true }
+                mp.prepare()
+                mp.start()
+                val until = System.currentTimeMillis() + SAY_MOST_MS
+                synchronized(still) {
+                    while (!over && !hushed) {
+                        val left = until - System.currentTimeMillis()
+                        if (left <= 0) break
+                        still.wait(left)
+                    }
+                }
+                if (!over) runCatching { mp.stop() }
+            } finally {
+                mp.release()
+            }
         }.onFailure { Log.w(TAG, "say", it) }
     }
 }

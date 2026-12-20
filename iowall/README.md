@@ -59,8 +59,10 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   favorite in ioPix, and opens the timers, the alarms and Settings.
 - **"Hey Jarvis":** say it, wait for the beep, and ask Home Assistant's assistant; the answer is shown and said
   aloud. The wake word is heard on the tablet itself, so nothing is sent anywhere until it is said. The microphone
-  button on the bar asks without the wake word. It needs the assistant turned on in the start page's Settings ›
-  Home Assistant.
+  button on the bar asks without the wake word. A touch anywhere on the screen ends it at any point: while it
+  listens the question is dropped, while Home Assistant is asked the answer is, and an answer being said aloud
+  stops there (its words stay to be read; a tap on them puts them away). It needs the assistant turned on in the
+  start page's Settings › Home Assistant.
 - **Timers** are the family's: one started here counts down on every start page too, and one started there rings
   here. By a tap, or by voice: "Hey Jarvis, set a timer for ten minutes", "a five minute pasta timer", "an hour and
   a half", "cancel the timer". The wall starts these itself from the words Home Assistant heard (Home Assistant's
@@ -196,3 +198,10 @@ loudness asked for does not depend on the tablet's microphone; on a Pixel Tablet
 room 300 and more (talk in the next room has not been measured there; it should stay well under the 70 asked for). While a timer or an alarm rings the rule is the easy one, so
 that "Hey Jarvis, stop" is heard over it. Every rise of the score is written to the log with what came of it (`adb
 logcat -s iowall | grep voice:`), and the last one is shown in the tablet's settings under *How easily it wakes*.
+
+The words decide in the end. At Normal and Strict the two seconds before the wake go to the start page with the
+question (`/api/ha/assist/audio?wake=hey jarvis`), which has Home Assistant turn the sound into words first and only
+asks what came after "Jarvis" when that word is among them (written with a letter off, "Jervis", is taken too). Talk
+the model took for the phrase then costs a beep and a moment of "Listening…": it is not answered, nothing is said
+aloud, and nothing is done in the house. The settings' *Last* line says so when that happened. "Easily" skips the
+check, as does the microphone button, and "Hey Jarvis, stop" while something rings.

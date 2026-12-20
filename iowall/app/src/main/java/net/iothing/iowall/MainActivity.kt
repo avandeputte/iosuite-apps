@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     /** The screen is black (and soon off) or a faint clock: the next touch only lights it. */
     private val dark = MutableStateFlow(Dark.NO)
     private var lastTouch = 0L
+    private var hushing = false   // the touch under way ended what the voice was doing, and is not passed on
     private var lastUpdateDay = -1
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Voice.sync(this) }
 
@@ -125,6 +126,9 @@ class MainActivity : ComponentActivity() {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             val wasDark = dark.value != Dark.NO
             lastTouch = System.currentTimeMillis()
+            // a touch anywhere ends what the voice is doing: the question it took for one, the long answer it is saying.
+            // That touch does nothing else, but while something rings, where it may be the press of Stop
+            hushing = Voice.hush() && Alarms.ringing.value == null
             if (wasDark) {
                 dark.value = Dark.NO
                 night()
@@ -133,6 +137,10 @@ class MainActivity : ComponentActivity() {
             night()
         }
         if (dark.value != Dark.NO) return true
+        if (hushing) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) hushing = false
+            return true
+        }
         return super.dispatchTouchEvent(ev)
     }
 

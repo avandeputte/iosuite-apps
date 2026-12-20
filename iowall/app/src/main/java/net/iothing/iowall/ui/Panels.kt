@@ -369,8 +369,8 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
         }
         if (Prefs.listen) SetRow("How easily it wakes", when (Prefs.wakeSure) {
             0 -> "Easily: anything that sounds like it, from anywhere; the television and talk nearby wake it too."
-            1 -> "Normal: “Hey Jarvis” said in this room."
-            else -> "Strict: said clearly, towards the tablet. Talk in the next room does not wake it."
+            1 -> "Normal: “Hey Jarvis” said in this room. What follows is asked only when “Jarvis” is among the words Home Assistant hears."
+            else -> "Strict: said clearly, towards the tablet. Talk in the next room does not wake it, and what follows is asked only when “Jarvis” is among the words Home Assistant hears."
         } + if (Voice.last.isEmpty()) "" else "\nLast: ${Voice.last}") {
             Row(horizontalArrangement = Arrangement.spacedBy(p(8))) {
                 Voice.SURE.forEachIndexed { i, name -> Btn(name, on = Prefs.wakeSure == i) { Prefs.wakeSure = i; changed() } }

@@ -37,8 +37,9 @@ fun VoiceOverlay() {
     // an answer stays long enough to read, then goes
     LaunchedEffect(s) {
         val st = s
-        if (st is VoiceState.Answer && !st.more) {
-            delay(9000 + st.said.length * 40L)
+        if (st is VoiceState.Answer && !st.more && !st.speaking) {
+            // said to its end, it goes soon; not said, or cut short by a touch, it stays long enough to be read
+            delay(if (st.heardOut) 4000 else 9000 + st.said.length * 40L)
             Voice.dismiss()
         } else if (st is VoiceState.Problem) {
             delay(5000)
@@ -59,11 +60,18 @@ fun VoiceOverlay() {
             }
             Column(verticalArrangement = Arrangement.spacedBy(p(4))) {
                 when (val st = s) {
-                    is VoiceState.Listening -> Text("Listening…", color = TEXT, fontSize = f(32))
-                    VoiceState.Thinking -> Text("Asking Home Assistant…", color = TEXT, fontSize = f(32))
+                    is VoiceState.Listening -> {
+                        Text("Listening…", color = TEXT, fontSize = f(32))
+                        Text("Touch the screen to cancel", color = DIM, fontSize = f(22))
+                    }
+                    VoiceState.Thinking -> {
+                        Text("Asking Home Assistant…", color = TEXT, fontSize = f(32))
+                        Text("Touch the screen to cancel", color = DIM, fontSize = f(22))
+                    }
                     is VoiceState.Answer -> {
                         if (st.heard.isNotEmpty()) Text("“${st.heard}”", color = DIM, fontSize = f(24))
                         Text(st.said.ifEmpty { "Done" }, color = TEXT, fontSize = f(32), lineHeight = f(40))
+                        if (st.speaking) Text("Touch the screen to stop the voice", color = DIM, fontSize = f(22))
                     }
                     is VoiceState.Problem -> Text(st.text, color = SUNNY, fontSize = f(28))
                     VoiceState.Idle -> {}
