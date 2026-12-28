@@ -14,17 +14,20 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
 - **Whose each event is:** a wall in the living room is everyone's, so an event carries a badge, in their colour, for
   each member of the family it is for: the ones it is tagged with in ioCalendar, or, on a calendar of the person the
   tablet is signed in as, that person.
-- **Views a swipe away,** each on the whole screen: the tablet's room, the month, today's tasks to tick off, the papers to
+- **Views a swipe away,** each on the whole screen: the tablet's Home view, the month, today's tasks to tick off, the papers to
   renew, the weather and the headlines. A view is there when the person signed in may see its app; Settings chooses
   which are swiped to; a view left alone for three minutes goes back to the wall. Money and health are never on the
   wall, not even as views to switch on: it is read by whoever walks by.
-- **The tablet's room:** what Home Assistant has in the room the tablet hangs in, as tiles: a light with its
-  brightness, a switch, a fan with its speed, the thermostat with − and +, a blind to open, stop and close, sensors to read. The rooms are
-  Home Assistant's own areas, so there is nothing to keep twice: pick the tablet's room (Home › Room) and it shows
-  what people use there, without Home Assistant's diagnostic and configuration entities; a device given that area in
-  Home Assistant shows up by itself. Lights, switches, fans, players and thermostats are switched by a tap; a lock or
-  a cover is only shown until an admin says otherwise (Room › Choose what it shows), where an entity can also be left out or shown
-  after all. An admin picking a room is what lets tablets switch in it, so that asks for the PIN when one is set.
+- **The Home view:** the Home Assistant things chosen for this tablet, as tiles: a light with its brightness, a
+  switch, a fan with its speed, the thermostat with − and +, a blind to open, stop and close, sensors to read. Every
+  tablet has its own choice (Home › Choose): rooms whole, and single things from any other room or from none (a
+  scene, a script, a helper), so a tablet that hangs between two rooms has things of both, each under its room's
+  name. The rooms are Home Assistant's own areas, so there is nothing to keep twice: a whole room shows what people
+  use there, without Home Assistant's diagnostic and configuration entities, and goes on following it: a device
+  given that area in Home Assistant shows up by itself, and one thing of a whole room can be left out. Lights,
+  switches, fans, players and thermostats are switched by a tap, and a script or a button picked for the tablet is
+  run by one; a lock or a cover is only shown until an admin says "A tap switches it" beside it. An admin choosing for a tablet is what lets tablets switch what is
+  chosen, so choosing asks for the PIN when one is set.
 - **All of a device:** a tile shows the one thing people set most (a light's brightness, a fan's or a purifier's
   speed, the thermostat's temperature); the corner of the tile opens the rest. A thermostat: its temperature or its
   range, mode, preset, fan, swing and humidity. A fan or an air purifier: speed, its modes (auto, sleep), swing, which
@@ -32,14 +35,14 @@ does, with what a tablet adds. For Android 9 and later, on any maker's tablet.
   sound, mute, shuffle, repeat. A humidifier, a vacuum (start, pause, to its dock, find it, suction), a water heater,
   a select, a number. Each control is there because the device itself offers it. Under it, what else the device has
   in Home Assistant: its own settings and upkeep (a purifier's child lock, its display, what is left of its filter).
-  Those are read there, and set once an admin lets a tap in (Room › Choose what it shows › With their device).
-- **What plays:** a media player in the room shows what it plays, with its sleeve, where the track is, play, pause,
+  Those are read there, and set once an admin lets a tap in (Home › Choose › the device's room › With their device).
+- **What plays:** a media player among the tablet's things shows what it plays, with its sleeve, where the track is, play, pause,
   next, previous and the volume; and on the wall itself as a small strip under the clock.
 - **A player of Music Assistant:** the tablet shows up in [Music Assistant](https://www.music-assistant.io/) (the
   music server that comes with Home Assistant) as a player of its own, to play to, to group with others and to use in
   automations. Turn on Music Assistant's "Squeezelite" player provider; the tablet finds it on the network, or beside
   Home Assistant where the start page knows it to be (or type its address in Settings), and Settings names the player. Home Assistant then has a media player for the tablet too:
-  add it to the room for its sleeve and buttons. While the assistant listens and answers, the music is quieter.
+  add it to the tablet's Home view for its sleeve and buttons. While the assistant listens and answers, the music is quieter.
 - **The month:** the five weeks from this one, with what is on each day and an initial for whose it is, and the
   arrows turn to whole months; tap a day for its events in full and what comes after it, and add an event for that
   day.
@@ -160,7 +163,8 @@ request that changes this folder and, on main, publishes the release the tablets
 | `Prefs.kt` | what is kept across restarts |
 | `Api.kt` | HTTP to the start page with the tablet's app password |
 | `Feed.kt` | the start page's wall feed (`/api/wall/feed`) |
-| `WallModel.kt` | the feed every minute, the photos (`/api/wall/photo/<id>.jpg`), the views' data (`/api/trmnl/<screen>`, `/api/wall/days`, `/api/weather`, `/api/news/items`), the tablet's room (`/api/ha/rooms`), the taps |
+| `WallModel.kt` | the feed every minute, the photos (`/api/wall/photo/<id>.jpg`), the views' data (`/api/trmnl/<screen>`, `/api/wall/days`, `/api/weather`, `/api/news/items`), the tablet's Home view (`/api/ha/display`), the taps |
+| `HomeChoice.kt` | what the tablet's Home view shows: rooms whole, single things, what is left out (tested: `app/src/test`) |
 | `Alarms.kt` | timers, alarms, their sound |
 | `Voice.kt` | the wake word, the question, the answer (`/api/ha/assist/audio`) |
 | `ListenService.kt` | the foreground service that keeps the microphone while the screen is off |
@@ -171,7 +175,7 @@ request that changes this folder and, on main, publishes the release the tablets
 | `Updater.kt` | updates from the release `iowall-latest` |
 | `ui/` | the screens (Jetpack Compose), laid out for 1280 across as the firmware's are; `p()` brings each size to the tablet's screen |
 
-The server side is in the start page: `iostart/wall.py`, and `iostart/homeassistant` for the rooms.
+The server side is in the start page: `iostart/wall.py`, and `iostart/homeassistant` for the rooms and each tablet's Home view.
 
 ## The wake word
 

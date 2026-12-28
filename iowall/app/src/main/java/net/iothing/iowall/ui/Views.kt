@@ -42,7 +42,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /* The views beside the wall, a swipe away, each over the wall's photo, darkened, and each using the whole screen: the
- * tablet's room (Home.kt), the month (Month.kt), today's tasks, the papers to renew, the weather with its rain
+ * tablet's Home view (Home.kt), the month (Month.kt), today's tasks, the papers to renew, the weather with its rain
  * map (WeatherView.kt) and the headlines (News.kt). Not money and not health: see VIEW_KINDS. Tasks and documents are
  * the start page's TRMNL screens (/api/trmnl/<screen>: the same data, already worded, as the person the tablet is signed
  * in as), as the firmware's ui_views.c draws them. */

@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import net.iothing.iowall.HomeChoice
 import net.iothing.iowall.Prefs
 import net.iothing.iowall.WallModel
 import net.iothing.iowall.objects
@@ -87,10 +88,11 @@ import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import kotlin.math.roundToInt
 
-/* The tablet's room: what Home Assistant has in the area the tablet hangs in (the start page's /api/ha/rooms,
- * iostart/homeassistant in avandeputte/iosuite), each a tile to read and, where the room lets it, to tap: a light with
- * its brightness, the thermostat, a blind, what plays. The rooms are Home Assistant's own areas; every tablet picks
- * the one it is in, and an admin may change there what a room shows and what a tap switches. */
+/* The tablet's Home view: the Home Assistant things chosen for it (the start page's /api/ha/display, iostart/homeassistant
+ * in avandeputte/iosuite), each a tile to read and, where an admin let a tap in, to tap: a light with its brightness, the
+ * thermostat, a blind, what plays. Every tablet has its own choice: rooms whole, which are Home Assistant's own areas
+ * and go on following them, and single things from any other room or from none, so a tablet that hangs between two
+ * rooms has things of both. */
 
 private val RUN_ONCE = setOf("scene", "script", "button", "input_button", "automation")
 private val LIT = setOf("light", "switch", "fan", "input_boolean", "humidifier", "media_player", "vacuum", "siren")
@@ -99,6 +101,8 @@ private val GONE = setOf("unavailable", "missing", "unknown")
 
 private const val TILE_LOW = 156     // a tile's height in a full room
 private const val TILE_HIGH = 310    // and in a room of a few things
+private const val ROOM_HEAD = 48     // a room's name over its tiles, with the gap under it
+private const val LIST_MOST = 120    // the things of one kind the picker lists at once
 private val TILE = Color(0xB3141C28)
 private val TILE_ON = Color(0xF0FFD36B)
 internal val INK = Color(0xFF1B1B1B)
@@ -107,9 +111,9 @@ private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
 internal fun JSONObject.dbl(k: String): Double? = (opt(k) as? Number)?.toDouble()
 
-/** What plays in the room, if anything does: the player that plays, or one that is paused with something on it. */
-fun playingIn(room: JSONObject?): JSONObject? {
-    val players = room?.optJSONArray("items").objects().filter { it.optString("domain") == "media_player" }
+/** What plays among the tablet's things, if anything does: the player that plays, or one that is paused with something on it. */
+fun playingIn(home: JSONObject?): JSONObject? {
+    val players = home?.optJSONArray("items").objects().filter { it.optString("domain") == "media_player" }
     return players.firstOrNull { it.optString("state") == "playing" }
         ?: players.firstOrNull { it.optString("state") == "paused" && it.optJSONObject("media")?.str("title").orEmpty().isNotEmpty() }
 }
@@ -149,57 +153,65 @@ internal fun iconOf(domain: String, kind: String): ImageVector = when (domain) {
 
 @Composable
 fun HomeView(model: WallModel, now: ZonedDateTime, open: (Open) -> Unit) {
-    val room by model.room.collectAsStateWithLifecycle()
-    val why by model.roomWhy.collectAsStateWithLifecycle()
-    val id by model.roomId.collectAsStateWithLifecycle()
-    val r = room
-    ViewFrame(r?.str("name").orEmpty().ifEmpty { "Home" }, now, actions = { Tab(if (id.isEmpty()) "Choose the room" else "Room", false) { open(Open.Room) } }) {
+    val home by model.home.collectAsStateWithLifecycle()
+    val why by model.homeWhy.collectAsStateWithLifecycle()
+    val h = home
+    // what Home Assistant keeps aside on a device (its settings, its upkeep) is no tile: it is in its device's panel
+    val tiles = h?.optJSONArray("items").objects().filter { !it.optBoolean("aside") }
+    // a tablet with the things of one room is that room's
+    val one = tiles.map { it.str("room") }.distinct().singleOrNull().orEmpty()
+    ViewFrame(one.ifEmpty { "Home" }, now, actions = { if (tiles.isNotEmpty()) Tab("Choose", false) { open(Open.Home) } }) {
         when {
-            id.isEmpty() -> Column(Modifier.fillMaxSize().padding(bottom = p(60)), verticalArrangement = Arrangement.spacedBy(p(18), Alignment.CenterVertically),
+            h == null || !h.optBoolean("enabled", true) -> Message(why.ifEmpty { "Asking the start page…" })
+            tiles.isEmpty() -> Column(Modifier.fillMaxSize().padding(bottom = p(60)), verticalArrangement = Arrangement.spacedBy(p(18), Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Which room is this tablet in?", color = TEXT, fontSize = f(44), fontWeight = FontWeight.Light)
-                Text("Choose a room, or make one from what Home Assistant has there: its lights and switches, the thermostat, the blinds, " +
+                Text("What should this tablet show?", color = TEXT, fontSize = f(44), fontWeight = FontWeight.Light)
+                Text("Choose whole rooms of Home Assistant, or single things from any of them: lights and switches, the thermostat, the blinds, " +
                     "what plays, the sensors.", Modifier.fillMaxWidth(0.62f), color = DIM, fontSize = f(26), lineHeight = f(34), textAlign = TextAlign.Center)
-                Btn("Choose the room", on = true) { open(Open.Room) }
+                if (why.isNotEmpty()) Line(why, 22, RED)
+                Btn("Choose what it shows", on = true) { open(Open.Home) }
             }
-            r == null -> Message(why.ifEmpty { "Asking the start page…" })
-            else -> RoomBody(model, r, why, open)
+            else -> HomeBody(model, h, tiles, why, open)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoomBody(model: WallModel, r: JSONObject, why: String, open: (Open) -> Unit) {
-    val all = r.optJSONArray("items").objects()
-    // what Home Assistant keeps aside on a device (its settings, its upkeep) is no tile: it is in its device's panel
-    val items = all.filter { !it.optBoolean("aside") }
-    val devices = all.groupingBy { it.optString("device") }.eachCount()
-    val room = r.str("name")
-    if (items.isEmpty()) return Message(why.ifEmpty { "Nothing in this room yet. Tap Room, top left, to add its lights, switches and sensors." })
-    val player = playingIn(r)
-    // what does not answer goes last: it has nothing to say and nothing to tap
-    val rest = items.filter { it.optString("id") != player?.optString("id") }.sortedBy { it.optString("state") in GONE }
+private fun HomeBody(model: WallModel, h: JSONObject, tiles: List<JSONObject>, why: String, open: (Open) -> Unit) {
+    val devices = h.optJSONArray("items").objects().groupingBy { it.optString("device") }.eachCount()
+    val player = playingIn(h)
+    // room by room, in the order they were chosen (the start page's); in a room, what does not answer goes last: it has
+    // nothing to say and nothing to tap
+    val rooms = tiles.filter { it.optString("id") != player?.optString("id") }.groupBy { it.optString("area") }.values
+        .map { of -> of.sortedBy { it.optString("state") in GONE } }
+    val named = rooms.size > 1   // things of one room need no name over them: the view has it
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(p(28))) {
-        if (player != null) PlayerCard(model, player, room, Modifier.width(p(380)).fillMaxHeight()) { open(Open.Thing(player.optString("id"))) }
+        if (player != null) PlayerCard(model, player, player.str("room"), Modifier.width(p(380)).fillMaxHeight()) { open(Open.Thing(player.optString("id"))) }
         val scroll = rememberScrollState()
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-            // four across, three beside what plays; a room of a few things has them as tall as the screen lets them
-            // be (two rows fill it), and a room of many has small ones and scrolls
+            // four across, three beside what plays; a few things have their tiles as tall as the screen lets them be
+            // (two rows fill it), and many have small ones and scroll
             val across = if (player != null) 3 else 4
             val width = if (player != null) 249 else 285
-            val rows = (rest.size + across - 1) / across
+            val rows = rooms.sumOf { (it.size + across - 1) / across }
+            // what is between the rows: the gaps in a room, the rooms' names, the gaps between the rooms
+            val between = (rows - rooms.size) * 14 + (if (named) rooms.size * ROOM_HEAD else 0) + (rooms.size - 1).coerceAtLeast(0) * 12
             val room4 = maxHeight.value / LocalUnit.current - (if (why.isNotEmpty()) 40 else 0)
-            val height = ((room4 - (rows - 1) * 14) / rows.coerceAtLeast(1)).toInt().coerceIn(TILE_LOW, TILE_HIGH)
+            val height = ((room4 - between) / rows.coerceAtLeast(1)).toInt().coerceIn(TILE_LOW, TILE_HIGH)
             Column(Modifier.fillMaxSize().then(if (scroll.canScrollForward) Modifier.fadeBottom(0.9f) else Modifier).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(p(12))) {
                 if (why.isNotEmpty()) Line(why, 22, RED)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(p(14)), verticalArrangement = Arrangement.spacedBy(p(14))) {
-                    rest.forEach {
-                        val id = it.optString("id")
-                        // more than the tile shows: what the thing itself takes, or what else its device has
-                        val more = hasMore(it) || (it.optString("device").isNotEmpty() && (devices[it.optString("device")] ?: 0) > 1)
-                        key(id) { Tile(model, it, room, width, height, more) { open(Open.Thing(id)) } }
+                rooms.forEach { of ->
+                    val room = of.first().str("room")
+                    if (named) Head(room.ifEmpty { "The house" }.uppercase())   // what is in no room is the house's
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(p(14)), verticalArrangement = Arrangement.spacedBy(p(14))) {
+                        of.forEach {
+                            val id = it.optString("id")
+                            // more than the tile shows: what the thing itself takes, or what else its device has
+                            val more = hasMore(it) || (it.optString("device").isNotEmpty() && (devices[it.optString("device")] ?: 0) > 1)
+                            key(id) { Tile(model, it, room, width, height, more) { open(Open.Thing(id)) } }
+                        }
                     }
                 }
             }
@@ -243,7 +255,7 @@ internal fun Mini(text: String, dark: Boolean, modifier: Modifier = Modifier, on
     }
 }
 
-/** One thing of the room: its name, how it is, and what a finger can do to it. A tap switches it; what has nothing to
+/** One thing of the Home view: its name, how it is, and what a finger can do to it. A tap switches it; what has nothing to
  *  switch (a thermostat, a blind, a choice) opens whole instead, as does the corner of a tile that has [more] to it. */
 @Composable
 private fun Tile(model: WallModel, it: JSONObject, room: String, width: Int, height: Int, more: Boolean, onOpen: () -> Unit) {
@@ -333,7 +345,7 @@ private fun Round(icon: ImageVector, what: String, size: Int, filled: Boolean = 
         .padding(p(size / 6)), tint = if (filled) INK else TEXT)
 }
 
-/** The sleeve, the title, where the track is, and the buttons a player has: what plays in the room. */
+/** The sleeve, the title, where the track is, and the buttons a player has: what plays among the tablet's things. */
 @Composable
 private fun PlayerCard(model: WallModel, it: JSONObject, room: String, modifier: Modifier, onOpen: () -> Unit) {
     val id = it.optString("id")
@@ -403,11 +415,11 @@ private fun PlayerCard(model: WallModel, it: JSONObject, room: String, modifier:
     }
 }
 
-/** On the wall itself, while something plays in the room: its sleeve, what it is, and a button to pause it. */
+/** On the wall itself, while one of the tablet's players plays: its sleeve, what it is, and a button to pause it. */
 @Composable
 fun PlayingStrip(model: WallModel, onOpen: () -> Unit) {
-    val room by model.room.collectAsStateWithLifecycle()
-    val it = playingIn(room)?.takeIf { p -> p.optString("state") == "playing" } ?: return
+    val home by model.home.collectAsStateWithLifecycle()
+    val it = playingIn(home)?.takeIf { p -> p.optString("state") == "playing" } ?: return
     val media = it.optJSONObject("media") ?: return
     val title = media.str("title")
     if (title.isEmpty()) return
@@ -428,176 +440,181 @@ fun PlayingStrip(model: WallModel, onOpen: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ choosing the room, changing what it shows
+// ------------------------------------------------------------------ choosing what the tablet shows
 
-/** An entity in the room as the admin's picker has it: how the room has it (tap, show, hide), and whether a tap could
- *  switch it at all. */
-private data class Pick(val id: String, val name: String, val text: String, val how: String, val taps: Boolean, val aside: Boolean)
+/** A thing of a room as the picker has it: whether the room shows it by itself, whether Home Assistant keeps it aside
+ *  on its device, whether a tap could switch it at all, and whether one does (the admin's word, else by its kind). */
+private data class Pick(val id: String, val name: String, val text: String, val own: Boolean, val aside: Boolean, val canTap: Boolean, val tap: Boolean)
 
-/** The tablet's room: one of Home Assistant's own areas, with what Home Assistant has in it. There is no list of rooms
- *  to keep here: a room made, renamed or filled in Home Assistant is the same room on the wall. An admin picking a
- *  room for a tablet is what lets the tablets switch in it. */
+private fun things(n: Int): String = if (n == 1) "1 thing" else "$n things"
+
+/** What this tablet's Home view shows: rooms whole, and single things from any room. The rooms are Home Assistant's
+ *  own areas, with what it has in each: there is no list of rooms to keep here, and a room made, renamed or filled in
+ *  Home Assistant is the same room on the wall. An admin choosing here is what lets the tablets switch what is chosen,
+ *  so a PIN, when one is set, is asked first. */
 @Composable
-fun RoomPanel(model: WallModel, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val current by model.roomId.collectAsStateWithLifecycle()
+fun HomePanel(model: WallModel, onClose: () -> Unit) {
+    val home by model.home.collectAsStateWithLifecycle()
+    val choice by model.choice.collectAsStateWithLifecycle()
+    val unsaved by model.choiceWhy.collectAsStateWithLifecycle()
     var rooms by remember { mutableStateOf<List<JSONObject>?>(null) }
     var canEdit by remember { mutableStateOf(false) }
     var why by remember { mutableStateOf("") }
-    var editing by remember { mutableStateOf<String?>(null) }   // a room's id, null: the list
-    var gate by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var asked by remember { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf<Pair<String, String>?>(null) }   // a room's id and its name; null: the list
+    var sure by remember { mutableStateOf(false) }
+    var passed by remember { mutableStateOf(Prefs.pin.isEmpty()) }
+    var gate by remember { mutableStateOf<(() -> Unit)?>(if (Prefs.pin.isEmpty()) null else ({ passed = true })) }
 
-    /** What says what a tap may switch asks for the PIN first, when one is set. */
-    fun guarded(what: () -> Unit) {
-        if (Prefs.pin.isEmpty()) what() else gate = what
+    if (!passed) {
+        if (gate == null) LaunchedEffect(Unit) { onClose() }   // the PIN was not given
+        PinGate(gate) { gate = null }
+        return
     }
-    LaunchedEffect(asked) {
+    LaunchedEffect(Unit) {
         val r = model.ask("/api/ha/rooms")
         val o = if (r.status == 200) r.json() else null
         when {
             o == null -> why = if (r.status == 404 || r.status == 405) "The start page needs its update first." else r.why.ifEmpty { "No answer" }
             !o.optBoolean("enabled") -> why = "Home Assistant is not set up on the start page (Settings › Home Assistant)."
             else -> {
-                why = ""
-                // the rooms with something to show first; an empty area of Home Assistant is no use on a wall
-                // this tablet's room first (it is the one to change), then the others as Home Assistant names them
-                rooms = o.optJSONArray("rooms").objects().filter { it.optInt("count") > 0 || it.optString("id") == current }
-                    .sortedBy { it.optString("id") != current }
+                // the rooms this tablet has things of first (they are the ones to change), then the others as Home
+                // Assistant names them; an empty area of Home Assistant is no use on a wall
+                val has = model.home.value?.optJSONArray("items").objects().map { it.optString("area") }.toSet() + model.choice.value.rooms
+                rooms = o.optJSONArray("rooms").objects().filter { it.optInt("count") > 0 || it.optString("id") in has }.sortedBy { it.optString("id") !in has }
                 canEdit = o.optBoolean("canEdit")
             }
         }
     }
-    /** This tablet shows the room; an admin's choice also puts the room on the displays, so that a tap switches in it. */
-    fun show(r: JSONObject) {
-        val id = r.optString("id")
-        if (r.optBoolean("on") || !canEdit) {
-            model.useRoom(id)
-            onClose()
-        } else guarded {
-            scope.launch {
-                val put = model.saveRoom(id, JSONObject())
-                if (put.ok) {
-                    model.useRoom(id)
-                    onClose()
-                } else why = put.why.ifEmpty { "The room could not be put on this tablet" }
-            }
-        }
+    val pk = picking
+    if (pk != null) {
+        RoomThings(model, pk.first, pk.second, canEdit) { picking = null }
+        return
     }
-    val e = editing
-    if (e != null) {
-        RoomEditor(model, e) {
-            editing = null
-            asked++
+    Panel("What this tablet shows", onClose, width = 1000) {
+        val list = rooms
+        if (why.isNotEmpty()) Line(why, 24, RED)
+        else if (list == null) Line("Asking Home Assistant…", 24, DIM)
+        else if (list.isEmpty()) {
+            Text("Home Assistant has no areas with anything in them yet. Make the rooms there (Settings › Areas) and give its devices one: they show up here by themselves.",
+                color = DIM, fontSize = f(24), lineHeight = f(32))
+        } else {
+            Text("A whole room goes on following Home Assistant: what is added to it there shows up here by itself. Single things come from any room, " +
+                "so a tablet between two rooms has things of both.", color = DIM, fontSize = f(22), lineHeight = f(28))
         }
-    } else {
-        Panel("This tablet's room", onClose, width = 900) {
-            val list = rooms
-            if (why.isNotEmpty()) Line(why, 24, RED)
-            else if (list == null) Line("Asking Home Assistant…", 24, DIM)
-            else if (list.isEmpty()) {
-                Text("Home Assistant has no areas with anything in them yet. Make the rooms there (Settings › Areas) and give its devices one: they show up here by themselves.",
-                    color = DIM, fontSize = f(24), lineHeight = f(32))
-            } else {
-                Text("The rooms are Home Assistant's own areas, with what it has in each.", color = DIM, fontSize = f(22))
+        if (unsaved.isNotEmpty()) Line(unsaved, 22, RED)
+        // how many things of each room are on the tablet now, once the start page has the choice as it is here
+        val settled = HomeChoice.of(home) == choice
+        val here = home?.optJSONArray("items").objects().filter { !it.optBoolean("aside") }.groupingBy { it.optString("area") }.eachCount()
+        list.orEmpty().forEach { r ->
+            val id = r.optString("id")
+            val n = r.optInt("count")
+            val whole = id in choice.rooms
+            val shown = here[id] ?: 0
+            val note = when {
+                !settled -> if (whole) "The whole room" else things(n)
+                whole && shown < n -> "The whole room, but ${n - shown} left out"
+                whole && shown > n -> "The whole room, and ${shown - n} more"
+                whole -> "The whole room: ${things(n)}"
+                shown > 0 -> if (shown < n) "$shown of ${things(n)}" else things(shown)
+                else -> things(n)
             }
-            list.orEmpty().forEach { r ->
-                val id = r.optString("id")
-                val n = r.optInt("count")
-                val note = (if (n == 1) "1 thing" else "$n things") + if (!r.optBoolean("on") && !canEdit) "  ·  shown only: an admin has not put it on a display" else ""
+            key(id) {
                 SetRow(r.str("name"), note) {
                     Row(horizontalArrangement = Arrangement.spacedBy(p(10))) {
-                        Btn(if (id == current) "Shown here" else "Show here", on = id == current) { show(r) }
-                        if (canEdit && r.optBoolean("on")) Btn("Choose what it shows") { guarded { editing = id } }
+                        Btn("Whole room", on = whole) { model.choose(choice.whole(id, !whole)) }
+                        Btn("Single things", on = settled && !whole && shown > 0) { picking = id to r.str("name") }
                     }
                 }
             }
-            if (current.isNotEmpty()) Btn("No room on this tablet") { model.useRoom("") }
+        }
+        val nowhere = here[HomeChoice.NO_ROOM] ?: 0
+        if (list != null && canEdit) {
+            SetRow("In no room", "Scenes, scripts, helpers and what else Home Assistant has in no area" + if (settled && nowhere > 0) ": ${things(nowhere)} here" else "") {
+                Btn("Single things", on = settled && nowhere > 0) { picking = HomeChoice.NO_ROOM to "In no room" }
+            }
+        }
+        if (!choice.isEmpty) Btn(if (sure) "Really take everything off" else "Nothing on this tablet", color = if (sure) Color(0xFF7A2A22) else null) {
+            if (sure) model.choose(HomeChoice())
+            sure = !sure
         }
     }
-    PinGate(gate) { gate = null }
 }
 
-/** What the room shows of its area and what a tap switches there, for an admin to change: the room does well by
- *  itself (Home Assistant's diagnostic and configuration entities are left out, a lock is only shown), and this is
- *  for the rest. */
+/** What a room has, to pick from for this tablet: the room whole, or its things one by one. An admin sees what the
+ *  room leaves out by itself too (Home Assistant's diagnostic and configuration entities, the sensors that say nothing
+ *  of a room), and says here what a tap switches: a light does by itself, a lock, a cover or a script on that word. */
 @Composable
-private fun RoomEditor(model: WallModel, id: String, onBack: () -> Unit) {
+private fun RoomThings(model: WallModel, id: String, name: String, canEdit: Boolean, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var picks by remember { mutableStateOf<List<Pick>>(emptyList()) }
-    var ready by remember { mutableStateOf(false) }
+    val choice by model.choice.collectAsStateWithLifecycle()
+    val unsaved by model.choiceWhy.collectAsStateWithLifecycle()
+    var picks by remember { mutableStateOf<List<Pick>?>(null) }
     var status by remember { mutableStateOf("") }
-    var sure by remember { mutableStateOf(false) }
+    var every by remember { mutableStateOf(false) }   // what a room leaves out by itself is listed too
+    var find by remember { mutableStateOf("") }
+    val nowhere = id == HomeChoice.NO_ROOM
 
     LaunchedEffect(Unit) {
-        val r = model.ask("/api/ha/rooms/${enc(id)}?edit=1")
+        val r = model.ask("/api/ha/rooms/${enc(id)}" + if (canEdit) "?edit=1" else "")
         val o = if (r.status == 200) r.json() else null
         if (o != null && !o.has("error") && o.optBoolean("enabled", true)) {
-            name = o.str("name")
-            picks = o.optJSONArray("items").objects().map { Pick(it.optString("id"), it.str("name"), it.str("text"), it.optString("how"), it.optBoolean("taps"), it.optBoolean("aside")) }
-            ready = true
-        } else {
-            // without the room as it is, saving would undo what was chosen: nothing is saved from here
-            status = o?.str("error").orEmpty().ifEmpty { r.why.ifEmpty { "The room could not be read" } }
-        }
+            picks = o.optJSONArray("items").objects().map {
+                Pick(it.optString("id"), it.str("name"), it.str("text"), it.optBoolean("own"), it.optBoolean("aside"), it.optBoolean("canTap"), it.optBoolean("tap"))
+            }
+        } else status = o?.str("error").orEmpty().ifEmpty { r.why.ifEmpty { "The room could not be read" } }
     }
 
-    fun save() {
-        if (!ready) return
-        status = "Saving…"
-        val said = JSONObject()
-        picks.forEach { said.put(it.id, it.how) }
+    /** The admin's word, shown at once and taken back when the start page does not keep it. */
+    fun word(pk: Pick, on: Boolean) {
+        picks = picks?.map { if (it.id == pk.id) it.copy(tap = on) else it }
         scope.launch {
-            val r = model.saveRoom(id, JSONObject().put("entities", said))
-            if (r.ok) {
-                if (id == model.roomId.value) model.loadRoom()
-                onBack()
-            } else {
-                status = r.why.ifEmpty { "It was not saved" }
-            }
+            val r = model.tapWord(pk.id, on)
+            status = if (r.ok) "" else r.why.ifEmpty { "It was not saved" }
+            if (!r.ok) picks = picks?.map { if (it.id == pk.id) it.copy(tap = !on) else it }
         }
-    }
-    fun set(pk: Pick, how: String) {
-        picks = picks.map { if (it.id == pk.id) it.copy(how = how) else it }
     }
 
-    Panel(name.ifEmpty { "The room" }, onBack, width = 1100) {
+    Panel(name, onBack, width = 1100) {
+        val whole = id in choice.rooms
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(12))) {
-            Text("What Home Assistant has in this room. To add or move a device, give it this area in Home Assistant.", Modifier.weight(1f),
-                color = DIM, fontSize = f(22), lineHeight = f(28))
-            Btn("Save", on = ready) { save() }
-            Btn(if (sure) "Really take it off" else "Off the displays", color = if (sure) Color(0xFF7A2A22) else null) {
-                if (!sure) sure = true
-                else scope.launch {
-                    val r = model.deleteRoom(id)
-                    if (r.ok) {
-                        if (id == model.roomId.value) model.useRoom("")
-                        onBack()
-                    } else status = r.why.ifEmpty { "It was not taken off" }
-                }
-            }
+            Text(if (nowhere) "What Home Assistant has in no room. Pick the things this tablet shows."
+                else "The whole room, as Home Assistant has it now and later, or its things one by one. To move a device to this room, give it this area in Home Assistant.",
+                Modifier.weight(1f), color = DIM, fontSize = f(22), lineHeight = f(28))
+            if (!nowhere) Btn("Whole room", on = whole) { model.choose(choice.whole(id, !whole)) }
+            Btn("Done", on = true) { onBack() }
         }
-        if (status.isNotEmpty()) Line(status, 22, if (status == "Saving…") DIM else RED)
-        if (!ready && status.isEmpty()) Line("Asking Home Assistant…", 24, DIM)
-        // the room's own tiles; then what is shown with its device (its settings, its upkeep); then what is left out
+        listOf(status, unsaved).filter(String::isNotEmpty).forEach { Line(it, 22, RED) }
+        val list = picks
+        if (list == null && status.isEmpty()) Line("Asking Home Assistant…", 24, DIM)
+        // a house has hundreds of things in no room: a name, or a part of one, finds among them
+        if (list.orEmpty().size > LIST_MOST / 4) Field(find, { find = it }, "Find by name", Modifier.fillMaxWidth())
+        val words = find.lowercase().split(' ').filter(String::isNotEmpty)
+        val found = list.orEmpty().filter { pk -> words.all { w -> w in pk.name.lowercase() || w in pk.id } }
+        // the room's own tiles; then what is shown with its device (its settings, its upkeep); then what a room leaves
+        // out. Of what is in no room, what a tap runs is first too (a script, a button): that is what is picked there.
+        fun first(pk: Pick) = pk.own || (nowhere && pk.canTap)
         for (place in 0..2) {
-            val shown = place < 2
-            val part = picks.filter { if (shown) it.how != "hide" && it.aside == (place == 1) else it.how == "hide" }
+            val part = found.filter { when (place) { 0 -> first(it) && !it.aside; 1 -> first(it) && it.aside; else -> !first(it) } }
             if (part.isEmpty()) continue
-            Head(when (place) { 0 -> "IN THIS ROOM"; 1 -> "WITH THEIR DEVICE"; else -> "LEFT OUT" })
+            if (place == 2 && !every && words.isEmpty()) {
+                Btn("And ${things(part.size)} " + if (nowhere) "of other kinds" else "the room leaves out by itself") { every = true }
+                continue
+            }
+            Head(when (place) { 0 -> if (nowhere) "IN NO ROOM" else "IN THIS ROOM"; 1 -> "WITH THEIR DEVICE"; else -> if (nowhere) "OF OTHER KINDS" else "LEFT OUT BY THE ROOM ITSELF" })
             if (place == 1) Text("A device's own settings and upkeep (a child lock, a display, a filter). They are no tiles: they open with their device, " +
                 "from the corner of its tile, and are only shown there until a tap is let in here.", color = DIM, fontSize = f(20), lineHeight = f(26))
-            part.forEach { pk ->
+            if (part.size > LIST_MOST) Line("The first $LIST_MOST of ${part.size}. A name above finds the others.", 20, DIM)
+            part.take(LIST_MOST).forEach { pk ->
+                val on = if (pk.aside) choice.comes(pk.id, pk.own) else choice.shows(pk.id, id, pk.own)
                 key(pk.id) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(p(8))) {
                         Column(Modifier.weight(1f)) {
-                            Line(pk.name, 26, if (shown) TEXT else DIM)
+                            Line(pk.name, 26, if (on) TEXT else DIM)
                             Line(listOf(pk.id, pk.text).filter(String::isNotEmpty).joinToString("  ·  "), 18, DIM)
                         }
-                        if (pk.taps) Btn("A tap switches it", on = pk.how == "tap") { set(pk, "tap") }
-                        Btn("Only shown", on = pk.how == "show") { set(pk, "show") }
-                        Btn("Left out", on = pk.how == "hide") { set(pk, "hide") }
+                        if (canEdit && pk.canTap) Btn("A tap switches it", on = pk.tap) { word(pk, !pk.tap) }
+                        if (pk.aside) Btn("With its device", on = on) { model.choose(choice.come(pk.id, pk.own, !on)) }
+                        else Btn("On this tablet", on = on) { model.choose(choice.show(pk.id, id, pk.own, !on)) }
                     }
                 }
             }

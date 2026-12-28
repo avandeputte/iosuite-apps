@@ -42,6 +42,7 @@ import net.iothing.iowall.Voice
 import net.iothing.iowall.WallAlarm
 import net.iothing.iowall.WallEvent
 import net.iothing.iowall.WallModel
+import net.iothing.iowall.objects
 import net.iothing.iowall.str
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -247,9 +248,9 @@ fun PinGate(ask: (() -> Unit)?, onDone: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<String>, onViews: () -> Unit, onRoom: () -> Unit, onClose: () -> Unit) {
+fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<String>, onViews: () -> Unit, onHome: () -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val room by model.room.collectAsStateWithLifecycle()
+    val home by model.home.collectAsStateWithLifecycle()
     val music by Music.now.collectAsStateWithLifecycle()
     var playerName by remember { mutableStateOf(Prefs.musicName) }
     var playerServer by remember { mutableStateOf(Prefs.musicServer) }
@@ -314,8 +315,10 @@ fun SettingsPanel(model: WallModel, activity: MainActivity, available: List<Stri
                 }
             }
         }
-        SetRow("This tablet's room", room?.str("name").orEmpty().ifEmpty { if (Prefs.room.isEmpty()) "None yet. The Home view shows what Home Assistant has in the room." else "" }) {
-            Btn(if (Prefs.room.isEmpty()) "Choose" else "Change") { onRoom() }
+        // whose things the Home view has: the rooms' names, the house for what is in no room
+        val of = home?.optJSONArray("items").objects().filter { !it.optBoolean("aside") }.map { it.str("room").ifEmpty { "the house" } }.distinct()
+        SetRow("The Home view", if (of.isEmpty()) "Nothing yet. It shows whole rooms of Home Assistant, or single things from any of them." else "Things of " + of.joinToString(", ") + ".") {
+            Btn(if (of.isEmpty()) "Choose" else "Change") { onHome() }
         }
         // off, or on after so many minutes: a switch of its own, so that turning it off is not a matter of finding "Never"
         val frame = Prefs.frameAfter
