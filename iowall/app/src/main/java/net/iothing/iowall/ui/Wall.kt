@@ -100,8 +100,8 @@ sealed interface Open {
     data object Timers : Open
     data object AlarmList : Open
     data object Settings : Open
-    data object Room : Open
-    /** One thing of the room, whole: all it takes, and what else its device has. */
+    data object Home : Open
+    /** One thing of the Home view, whole: all it takes, and what else its device has. */
     data class Thing(val id: String) : Open
     data class Article(val item: JSONObject) : Open
     data class Web(val address: String, val from: JSONObject) : Open
@@ -145,7 +145,7 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
     // the view on screen has its data asked for, and again every minute while it stays
     LaunchedEffect(pager.currentPage, pages) {
         val key = pages.getOrNull(pager.currentPage - 1)
-        model.roomShown = key == "home"   // the room is asked for by itself, more often while it is looked at
+        model.homeShown = key == "home"   // its things are asked for by themselves, more often while they are looked at
         if (key == null) return@LaunchedEffect
         while (true) {
             when (key) {
@@ -259,8 +259,8 @@ fun WallScreen(model: WallModel, activity: MainActivity) {
             is Open.Add -> AddPanel(model, feed, o.on, o.event, close)
             Open.Timers -> TimersPanel(close)
             Open.AlarmList -> AlarmsPanel(close)
-            Open.Settings -> SettingsPanel(model, activity, available, onViews = { viewsOff = Prefs.viewsOff }, onRoom = { open = Open.Room }, onClose = close)
-            Open.Room -> RoomPanel(model, close)
+            Open.Settings -> SettingsPanel(model, activity, available, onViews = { viewsOff = Prefs.viewsOff }, onHome = { open = Open.Home }, onClose = close)
+            Open.Home -> HomePanel(model, close)
             is Open.Thing -> ThingPanel(model, o.id, close)
             is Open.Article -> ArticlePanel(model, o.item, onRead = { open = Open.Web(it, o.item) }, onClose = close)
             // the article's own page; closing it goes back to the article it was opened from

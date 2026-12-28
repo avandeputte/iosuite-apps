@@ -42,7 +42,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/* One thing of the room, whole: what a tile has no room for. A thermostat's temperature or its range, its mode, fan,
+/* One thing of the Home view, whole: what a tile has no room for. A thermostat's temperature or its range, its mode, fan,
  * preset, swing and humidity; an air purifier's speed, its modes, its swing; a light's white and color; a blind's
  * position and tilt; a player's source and sound; a vacuum; a select, a number. And beside it what else its device
  * has in Home Assistant: the purifier's child lock and display, what is left of its filter. Each control is there
@@ -141,14 +141,14 @@ private val SWATCHES = listOf(Triple(255, 255, 255), Triple(255, 197, 143), Trip
 
 @Composable
 fun ThingPanel(model: WallModel, id: String, onClose: () -> Unit) {
-    val room by model.room.collectAsStateWithLifecycle()
-    val items = room?.optJSONArray("items").objects()
+    val home by model.home.collectAsStateWithLifecycle()
+    val items = home?.optJSONArray("items").objects()
     val it = items.firstOrNull { x -> x.optString("id") == id }
-    if (it == null) {   // it left the room meanwhile
+    if (it == null) {   // it is no longer among the tablet's things
         LaunchedEffect(Unit) { onClose() }
         return
     }
-    val name = short(it.str("name"), room?.str("name").orEmpty())
+    val name = short(it.str("name"), it.str("room"))
     val device = it.optString("device")
     val with = if (device.isEmpty()) emptyList() else items.filter { x -> x.optString("device") == device && x.optString("id") != id }
     Panel(name, onClose, width = 1000) {
@@ -163,7 +163,7 @@ fun ThingPanel(model: WallModel, id: String, onClose: () -> Unit) {
             val domain = it.optString("domain")
             // of what could be set, and is not from this wall: why
             if (domain in TOGGLES || domain in RUNS || domain in RICH || domain == "lock") {
-                Text("Only shown on this wall. An admin lets a tap in under Room › Choose what it shows.", color = DIM, fontSize = f(22), lineHeight = f(28))
+                Text("Only shown on this wall. An admin lets a tap in under Home › Choose, with the things of its room.", color = DIM, fontSize = f(22), lineHeight = f(28))
             }
         } else Controls(model, it)
         if (with.isNotEmpty()) {

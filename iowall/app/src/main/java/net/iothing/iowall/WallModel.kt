@@ -81,14 +81,20 @@ class WallModel(app: Application) : AndroidViewModel(app) {
     var screenW = 1280
     var screenH = 800
 
-    /** The tablet's room (the start page's /api/ha/rooms/<id>): its Home Assistant things with their state. */
-    val room = MutableStateFlow<JSONObject?>(null)
-    val roomWhy = MutableStateFlow("")
-    val roomId = MutableStateFlow(Prefs.room)
+    /** This tablet's Home view (the start page's /api/ha/display): the Home Assistant things chosen for it, with their state. */
+    val home = MutableStateFlow<JSONObject?>(null)
+    val homeWhy = MutableStateFlow("")
+
+    /** What is chosen for it: as the start page keeps it, and as it is changed here (HomePanel) a moment before. */
+    val choice = MutableStateFlow(HomeChoice())
+    val choiceWhy = MutableStateFlow("")
+    private var wanted: HomeChoice? = null   // a choice made here that the start page has yet to be told
+    private var choosing = false
 
     /** The Home view is on screen: its things are asked for every two seconds, not every eight. */
-    @Volatile var roomShown = false
-    private var roomHold = 0L   // a tap's answer is on screen: an older copy does not replace it until then
+    @Volatile var homeShown = false
+    private var homeHold = 0L   // a tap's answer is on screen: an older copy does not replace it until then
+    private var homeOff = false   // nothing to ask for (Home Assistant not set up, a start page before its update): asked once a minute
 
     /** The calendar by day, for each month's grid asked for (keyed by the grid's first day). */
     val months = MutableStateFlow<Map<String, Map<String, List<WallEvent>>>>(emptyMap())
@@ -110,7 +116,7 @@ class WallModel(app: Application) : AndroidViewModel(app) {
     private var feedJob: Job? = null
     private var photoJob: Job? = null
     private var liveJob: Job? = null
-    private var roomJob: Job? = null
+    private var homeJob: Job? = null
     private var photoIndex = -1
     private val skipNow = MutableStateFlow(0)
 
@@ -133,9 +139,10 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         feedJob?.cancel()
         photoJob?.cancel()
         liveJob?.cancel()
-        roomJob?.cancel()
+        homeJob?.cancel()
         Music.sync(getApplication<Application>())
-        room.value = null
+        home.value = null
+        choice.value = HomeChoice()
         _feed.value = null
         _photo.value = null
         views.value = emptyList()
@@ -158,52 +165,75 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         photoJob = viewModelScope.launch { photos() }
         liveJob?.cancel()
         liveJob = viewModelScope.launch(Dispatchers.IO) { live() }
-        roomJob?.cancel()
-        roomJob = viewModelScope.launch {
+        homeJob?.cancel()
+        homeJob = viewModelScope.launch {
             while (true) {
-                if (Prefs.room.isEmpty()) {
-                    delay(2_000)
-                    continue
-                }
-                loadRoom()
-                delay(if (roomShown) 2_000 else 8_000)
+                loadHome()
+                delay(if (homeOff) 60_000 else if (homeShown) 2_000 else 8_000)
             }
         }
     }
 
-    // ------------------------------------------------------------------ the tablet's room
+    // ------------------------------------------------------------------ the tablet's Home view
 
-    suspend fun loadRoom() {
-        val id = Prefs.room
-        if (id.isEmpty()) return
+    suspend fun loadHome() {
         val asked = System.currentTimeMillis()
-        val r = withContext(Dispatchers.IO) { Api.get("/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8")) }
+        val r = withContext(Dispatchers.IO) { Api.get("/api/ha/display") }
         val o = if (r.status == 200) r.json() else null
-        if (id != Prefs.room) return
         if (o == null) {
-            roomWhy.value = when {
-                r.status == 404 -> "This tablet's room is not in Home Assistant any more. Choose one again."
-                else -> r.why.ifEmpty { "No answer" }
-            }
-            if (r.status in 400..499) room.value = null
+            homeOff = r.status == 404 || r.status == 405
+            homeWhy.value = if (homeOff) "The start page needs its update first: it keeps what this tablet shows." else r.why.ifEmpty { "No answer" }
+            if (r.status in 400..499) home.value = null
             return
         }
-        roomWhy.value = if (!o.optBoolean("enabled", true)) "Home Assistant is not set up on the start page (Settings › Home Assistant)." else o.str("error")
-        if (asked > roomHold && o.toString() != room.value?.toString()) room.value = o
+        homeOff = !o.optBoolean("enabled", true)
+        homeWhy.value = if (homeOff) "Home Assistant is not set up on the start page (Settings › Home Assistant)." else o.str("error")
+        if (asked <= homeHold) return
+        if (o.toString() != home.value?.toString()) home.value = o
+        if (!choosing) choice.value = HomeChoice.of(o)
     }
 
-    /** This tablet shows that room from now on. */
-    fun useRoom(id: String) {
-        Prefs.room = id
-        roomId.value = id
-        room.value = null
-        roomWhy.value = ""
-        viewModelScope.launch { loadRoom() }
+    /** What this tablet shows from now on: so here at once, and told to the start page a moment later, the last of a
+     *  few taps alone. Its answer is the Home view as it is then. */
+    fun choose(c: HomeChoice) {
+        choice.value = c
+        wanted = c
+        if (choosing) return
+        choosing = true
+        viewModelScope.launch {
+            delay(350)
+            while (true) {
+                val now = wanted ?: break
+                wanted = null
+                val r = withContext(Dispatchers.IO) { Api.request("PUT", "/api/ha/display", now.json().toString()) }
+                val o = if (r.ok) r.json() else null
+                if (o == null) {
+                    choiceWhy.value = r.why.ifEmpty { "It was not saved" }
+                    continue
+                }
+                choiceWhy.value = ""
+                homeHold = System.currentTimeMillis() + 1500
+                home.value = o
+                homeWhy.value = o.str("error")
+                if (wanted == null) choice.value = HomeChoice.of(o)   // as the start page keeps it
+            }
+            choosing = false
+        }
     }
 
-    /** One thing of the room made over on screen: [change] gets a copy to change. */
+    /** An admin's word on whether a tap switches the thing, where an admin chose it for a display. */
+    suspend fun tapWord(id: String, on: Boolean): Reply {
+        val r = withContext(Dispatchers.IO) { Api.request("PUT", "/api/ha/taps", JSONObject().put(id, on).toString()) }
+        if (r.ok) {
+            homeHold = 0
+            loadHome()
+        }
+        return r
+    }
+
+    /** One thing of the Home view made over on screen: [change] gets a copy to change. */
     private fun thing(id: String, change: (JSONObject) -> JSONObject?) {
-        room.update { cur ->
+        home.update { cur ->
             cur ?: return@update null
             val out = JSONObject(cur.toString())
             val items = org.json.JSONArray()
@@ -212,20 +242,20 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** What the start page answers after a tap: the thing's state right after, under the room's own name for it. */
+    /** What the start page answers after a tap: the thing's state right after, with what the Home view said of it. */
     private fun answered(id: String, r: Reply) {
         val o = r.json()
         if (!r.ok || o == null) {
             toast.value = r.why.ifEmpty { "It was not done" }
-            roomHold = 0
-            viewModelScope.launch { loadRoom() }
+            homeHold = 0
+            viewModelScope.launch { loadHome() }
             return
         }
         if (!o.has("state")) return
-        roomHold = System.currentTimeMillis() + 1500
+        homeHold = System.currentTimeMillis() + 1500
         thing(id) { old ->
-            // what the room said of it stays: its name there, whether a tap is let in, its device
-            o.put("name", old.str("name")).put("control", old.optBoolean("control"))
+            // what the Home view said of it stays: its name there, its room, whether a tap is let in, its device
+            o.put("name", old.str("name")).put("control", old.optBoolean("control")).put("room", old.str("room")).put("area", old.optString("area"))
             if (old.has("device")) o.put("device", old.optString("device"))
             if (old.optBoolean("aside")) o.put("aside", true)
             o
@@ -234,26 +264,19 @@ class WallModel(app: Application) : AndroidViewModel(app) {
 
     /** toggle | on | off; a switchable thing shows the other state at once, and the start page's answer after. */
     fun thingAct(id: String, action: String) {
-        roomHold = System.currentTimeMillis() + 4000
+        homeHold = System.currentTimeMillis() + 4000
         if (action == "toggle") thing(id) { if (it.has("on") && !it.isNull("on")) it.put("on", !it.optBoolean("on")) else null }
         viewModelScope.launch { answered(id, withContext(Dispatchers.IO) { Api.post("/api/ha/$id/$action") }) }
     }
 
     /** A brightness, a temperature, open / close / stop, play / pause / next, a volume. */
     fun thingSet(id: String, body: JSONObject) {
-        roomHold = System.currentTimeMillis() + 4000
+        homeHold = System.currentTimeMillis() + 4000
         viewModelScope.launch { answered(id, withContext(Dispatchers.IO) { Api.post("/api/ha/$id/set", body) }) }
     }
 
-    // what the room's panel asks: Home Assistant's areas as rooms, and one to change
+    // what the Home view's panel asks: Home Assistant's areas as rooms, and what one of them has
     suspend fun ask(path: String): Reply = withContext(Dispatchers.IO) { Api.get(path) }
-
-    /** An admin puts the room (an area of Home Assistant) on the displays, or says how it has its entities. */
-    suspend fun saveRoom(id: String, body: JSONObject): Reply = withContext(Dispatchers.IO) {
-        Api.request("PUT", "/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8"), body.toString())
-    }
-
-    suspend fun deleteRoom(id: String): Reply = withContext(Dispatchers.IO) { Api.request("DELETE", "/api/ha/rooms/" + URLEncoder.encode(id, "UTF-8")) }
 
     /** A picture a media player shows of what it plays: the start page's own address for it, or one anyone may fetch. */
     suspend fun picture(address: String): ImageBitmap? {
@@ -568,7 +591,7 @@ class WallModel(app: Application) : AndroidViewModel(app) {
         val r = withContext(Dispatchers.IO) { Api.get("/api/trmnl") }
         val o = (if (r.status == 200) r.json() else null) ?: return
         val keys = o.optJSONArray("screens").objects().map { it.optString("key") }.toMutableSet()
-        // the views that are the tablet's own: the room (Home Assistant set up) and the headlines (feeds followed)
+        // the views that are the tablet's own: its Home view (Home Assistant set up) and the headlines (feeds followed)
         val rooms = withContext(Dispatchers.IO) { Api.get("/api/ha/rooms") }
         if (_feed.value?.home != null || (rooms.status == 200 && rooms.json()?.optBoolean("enabled") == true)) keys.add("home")
         val feeds = withContext(Dispatchers.IO) { Api.get("/api/news") }
